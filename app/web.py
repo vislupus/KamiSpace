@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from app import __version__
+from app import __version__, snapshots
 from app.config import BASE_DIR, get_settings
 from app.deps import get_optional_session
 from app.models import UserSession
@@ -104,6 +104,16 @@ def app_shell(request: Request, session: OptionalSession) -> Response:
 @router.get("/healthz")
 def health() -> dict[str, str]:
     """Is the service up, which version is it, and does its database fit?"""
+    # A database file swapped under the running server: said without opening
+    # whatever is at its path now.
+    if snapshots.replaced_problem():
+        return {
+            "status": "error",
+            "version": __version__,
+            "schema": "",
+            "revision": "",
+            "database": "replaced",
+        }
     state = schema_state()
     return {
         "status": "ok" if state.status == "ok" else "error",

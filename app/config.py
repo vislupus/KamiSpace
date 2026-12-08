@@ -91,8 +91,9 @@ class Settings(BaseSettings):
 
     # Automatic snapshots of the database (see app/snapshots.py): one before
     # every start, migration and restore, and one every so many hours while
-    # the application runs (0 turns the scheduled ones off).
-    snapshot_hours: float = Field(default=6, ge=0)
+    # the application runs (0 turns the scheduled ones off). A copy is only
+    # kept when the data changed, so a short interval costs little.
+    snapshot_hours: float = Field(default=1, ge=0)
     # An optional second place for every snapshot: another disk or a mounted
     # share, so that losing the data directory does not lose the copies too.
     snapshot_copy_dir: Path | None = None

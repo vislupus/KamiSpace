@@ -82,13 +82,15 @@ def cmd_snapshots(_args: argparse.Namespace) -> int:
             f"{contents.get('users', '?')} user(s), {contents.get('pages', '?')} page(s), "
             f"activity up to {contents.get('latest_activity') or 'none'}"
         )
+    if _refuse_rolled_back(settings):
+        return 1
     now = snapshots.describe(settings.database_path)
     if now:
         print(
             f"\nThe database now: {now['users']} user(s), {now['pages']} page(s), "
             f"activity up to {now['latest_activity'] or 'none'}"
         )
-    return 1 if _refuse_rolled_back(settings) else 0
+    return 0
 
 
 def cmd_restore_snapshot(args: argparse.Namespace) -> int:
@@ -123,6 +125,9 @@ def cmd_accept_database(_args: argparse.Namespace) -> int:
     from app import snapshots
 
     settings = get_settings()
+    # First of all, nothing of the database that was here before may be left
+    # beside the file (the server must be stopped).
+    snapshots.set_foreign_log_aside(settings)
     now = snapshots.describe(settings.database_path)
     if now is None:
         raise AppError(f"There is no database at {settings.database_path}")
@@ -168,9 +173,15 @@ def cmd_status(_args: argparse.Namespace) -> int:
     """Which code, which data and whether they fit: the first thing to check."""
     import sqlite3
 
-    from app import __version__
+    from app import __version__, snapshots
 
     settings = get_settings()
+    if snapshots.reported_replaced(settings):
+        # Said without opening the file that is at the database's path now.
+        print(f"KamiSpace {__version__}")
+        print(f"Data:       {settings.data_dir}")
+        _refuse_rolled_back(settings)
+        return 1
     state = schema_state(settings)
     print(f"KamiSpace {__version__} (needs schema revision {state.required})")
     print(f"Code:       {BASE_DIR}")
@@ -191,8 +202,6 @@ def cmd_status(_args: argparse.Namespace) -> int:
     finally:
         connection.close()
     print(f"Schema:     revision {state.current or 'none'} — {state.status}")
-    from app import snapshots
-
     kept = snapshots.list_snapshots(settings)
     newest = f"newest {kept[0].name}" if kept else "none yet"
     print(f"Snapshots:  {len(kept)} in {snapshots.snapshots_dir(settings)} ({newest})")
@@ -242,10 +251,67 @@ def cmd_reset_password(args: argparse.Namespace) -> int:
 
 
 def cmd_backup(_args: argparse.Namespace) -> int:
+    """The command to run before the code is updated: everything, copied and checked.
+
+    Safe while the server runs. It refuses to pass an old database off as a
+    backup, and says what is in the archive so that a wrong one is seen.
+    """
+    import shutil
+    import sqlite3
+    import tempfile
+    import zipfile
+
+    from app import snapshots
     from app.services import backups
 
+    settings = get_settings()
+    if _refuse_rolled_back(settings):
+        return 1
+    now = snapshots.describe(settings.database_path)
+    if now is None:
+        raise AppError(f"There is no database at {settings.database_path} to back up")
+
+    snapshot = snapshots.take_snapshot("backup", settings)
     path = backups.create_backup()
-    print(f"Backup written to {path}")
+
+    # Read the archive back: a backup that cannot be read is not a backup.
+    with zipfile.ZipFile(path) as archive:
+        broken = archive.testzip()
+        if broken:
+            raise AppError(f"The archive {path} is damaged ({broken}); nothing to rely on")
+        uploads = sum(1 for name in archive.namelist() if name.startswith("uploads/"))
+        with tempfile.TemporaryDirectory(prefix="verify-", dir=settings.temp_dir) as work:
+            copy = Path(archive.extract(backups.DB_MEMBER, work))
+            connection = sqlite3.connect(copy)
+            try:
+                healthy = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:
+                connection.close()
+            inside = snapshots.describe(copy)
+    if healthy != "ok" or inside is None:
+        raise AppError(f"The database inside {path} failed its check; nothing to rely on")
+
+    print(f"Backup written to {path} ({path.stat().st_size / 1_048_576:.1f} MB) and checked.")
+    print(
+        f"Contains:   {inside['users']} user(s), {inside['pages']} page(s), {uploads} uploaded "
+        f"file(s); newest activity {inside['latest_activity'] or 'none'}"
+    )
+    newest = snapshot or next(iter(snapshots.list_snapshots(settings)), None)
+    if newest:
+        print(f"Snapshot:   {newest.path}")
+    if settings.snapshot_copy_dir:
+        try:
+            settings.snapshot_copy_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, settings.snapshot_copy_dir / path.name)
+            print(f"Second copy: {settings.snapshot_copy_dir / path.name}")
+        except OSError as error:
+            print(f"The second copy could not be written: {error}", file=sys.stderr)
+            return 1
+    print(
+        "\nIf that is not the number of pages you expect, stop here.\n"
+        "Otherwise the code can be updated now. Update the code only — never copy a data/ "
+        "folder over this one."
+    )
     return 0
 
 

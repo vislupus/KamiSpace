@@ -157,6 +157,18 @@ that was replaced by an older copy: `ensure_schema` and `run_migrations`
 refuse it (`RolledBack`) before anything is written. `restore-snapshot` puts
 a snapshot back, `accept-database` records a deliberate replacement.
 
+A file renamed into the database's place while the server runs leaves the
+server on the old, now unlinked file — invisible in the directory and freed
+when the last process closes it. Each worker therefore keeps one connection
+open for its whole life and compares, every few seconds, the device and inode
+at the database's path with the ones it started with (`watch`). On a
+difference it copies the database out through that connection, writes a
+marker file, and the engine's `do_connect` hook refuses new connections:
+the write-ahead log at the path still belongs to the real database, and a
+connection opening the other file beside it would read the two as one. For
+the same reason every command checks the marker before it opens anything,
+and both `restore-snapshot` and `accept-database` move the old log aside.
+
 ### Backups
 
 `sqlite3.Connection.backup()` produces a consistent snapshot while the server

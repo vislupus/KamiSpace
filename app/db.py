@@ -122,7 +122,35 @@ def get_engine() -> Engine:
         max_overflow=40,
     )
     configure_sqlite(engine)
+    _guard_identity(engine, settings.database_path)
     return engine
+
+
+def _guard_identity(engine: Engine, path) -> None:
+    """Never open another file than the one this engine started with.
+
+    When the file at the database's path is swapped while the server runs
+    (a data/ folder copied over the server's), the connections that are open
+    still have the real database. A new connection would open the other
+    file — next to the write-ahead log of the real one — and mix the two.
+    It is refused instead; the server reports the swap and copies the real
+    database out (see app/snapshots.py).
+    """
+    from app import snapshots
+
+    known: dict[str, tuple[int, int] | None] = {"file": snapshots.file_identity(path)}
+
+    @event.listens_for(engine, "do_connect")
+    def _before_connect(_dialect, _record, _cargs, _cparams) -> None:
+        now = snapshots.file_identity(path)
+        if known["file"] is not None and now != known["file"]:
+            raise RuntimeError(snapshots.mark_replaced(get_settings()))
+
+    @event.listens_for(engine, "connect")
+    def _after_connect(_connection, _record) -> None:
+        # The first connection of a new installation creates the file.
+        if known["file"] is None:
+            known["file"] = snapshots.file_identity(path)
 
 
 @lru_cache

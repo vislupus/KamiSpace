@@ -9,6 +9,12 @@ afterwards, so the application looks after its own safety net:
   the application runs. Snapshots are whole, consistent copies made with
   SQLite's backup API; one is only kept when the data differs from the
   snapshot before it.
+* while it runs, the application **keeps the database file open and watches
+  its place on disk**. When the file there is swapped for another one (a
+  folder uploaded over the data directory, a file copied into place), the
+  running server still has the real database — but only until it stops. It
+  is copied out at once ("rescued"), again whenever it changes, and one last
+  time when the server stops.
 * next to them the application remembers how recent the newest activity in
   the database was. A database that is *older* than that at the next start
   was replaced by an old copy (a restored file, a folder copied over the
@@ -25,10 +31,12 @@ import contextlib
 import hashlib
 import json
 import logging
+import os
 import shutil
 import sqlite3
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -41,9 +49,15 @@ logger = logging.getLogger("kamispace")
 PREFIX = "database-"
 SUFFIX = ".sqlite3"
 STATE_FILE = "state.json"
+# Written by a running server that found its database file swapped; read by
+# every other process before it opens whatever is at the database's path.
+MARKER_FILE = "REPLACED"
 # Kept: the newest ones whatever their age, and the last of each day for a month.
-KEEP_NEWEST = 20
+KEEP_NEWEST = 48
 KEEP_DAYS = 30
+# How often the running server looks whether its database file is still the
+# one at the database's path.
+CHECK_SECONDS = 5.0
 # Where the newest activity is read from: (table, column). Rows of these
 # tables are added all the time and the newest ones are not removed.
 ACTIVITY = (
@@ -170,9 +184,13 @@ def list_snapshots(settings: Settings | None = None) -> list[Snapshot]:
     found: list[Snapshot] = []
     for path in directory.glob(f"{PREFIX}*{SUFFIX}") if directory.is_dir() else []:
         stamp, _, reason = path.name[len(PREFIX) : -len(SUFFIX)].partition("_")
-        try:
-            taken = datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
-        except ValueError:
+        taken = None
+        # With microseconds, so that names sort in the order the copies were made.
+        for pattern in ("%Y%m%d-%H%M%S-%f", "%Y%m%d-%H%M%S"):
+            with contextlib.suppress(ValueError):
+                taken = datetime.strptime(stamp, pattern).replace(tzinfo=UTC)
+                break
+        if taken is None:
             continue
         found.append(Snapshot(path=path, taken_at=taken, reason=reason or "manual"))
     return sorted(found, key=lambda item: item.name, reverse=True)
@@ -199,35 +217,48 @@ def _prune(settings: Settings) -> None:
             snapshot.path.unlink()
 
 
-def take_snapshot(reason: str, settings: Settings | None = None) -> Snapshot | None:
+def take_snapshot(
+    reason: str,
+    settings: Settings | None = None,
+    *,
+    source: sqlite3.Connection | None = None,
+) -> Snapshot | None:
     """Copy the database into the snapshots folder.
 
     Returns the snapshot, or None when there was nothing new to keep: no
     database yet, or no change since the snapshot before.
+
+    ``source`` is a connection that is open already: the copy is made
+    through it, without opening the file at the database's path (which may
+    not be the database any more).
     """
     settings = settings or get_settings()
-    if describe(settings.database_path) is None:
+    if source is None and describe(settings.database_path) is None:
         return None
     directory = snapshots_dir(settings)
     with _lock(settings):
         directory.mkdir(parents=True, exist_ok=True)
         now = datetime.now(UTC)
-        target = directory / f"{PREFIX}{now:%Y%m%d-%H%M%S}_{reason}{SUFFIX}"
+        newest = list_snapshots(settings)
+        if newest and newest[0].taken_at >= now:  # a clock that stepped back
+            now = newest[0].taken_at + timedelta(microseconds=1)
+        target = directory / f"{PREFIX}{now:%Y%m%d-%H%M%S-%f}_{reason}{SUFFIX}"
         temporary = directory / f".{target.name}.tmp"
         with contextlib.suppress(OSError):
             temporary.unlink()
-        source = sqlite3.connect(settings.database_path, timeout=30)
+        opened = source or sqlite3.connect(settings.database_path, timeout=30)
         try:
             copy = sqlite3.connect(temporary)
             try:
-                source.backup(copy)
+                opened.backup(copy)
                 # The copy as one plain file, whatever mode the original is in.
                 copy.execute("PRAGMA journal_mode=DELETE")
                 healthy = copy.execute("PRAGMA quick_check").fetchone()
             finally:
                 copy.close()
         finally:
-            source.close()
+            if source is None:
+                opened.close()
         if not healthy or healthy[0] != "ok":
             temporary.unlink(missing_ok=True)
             logger.error("A snapshot of the database failed its check and was not kept")
@@ -235,12 +266,9 @@ def take_snapshot(reason: str, settings: Settings | None = None) -> Snapshot | N
 
         state = read_state(settings)
         digest = _digest(temporary)
-        newest = list_snapshots(settings)
         if newest and state.get("digest") == digest and state.get("snapshot") == newest[0].name:
             temporary.unlink(missing_ok=True)
             return None
-        if target.exists():  # two in the same second
-            target = target.with_name(f"{target.name[: -len(SUFFIX)]}-{digest[:6]}{SUFFIX}")
         temporary.replace(target)
         contents = describe(target) or {}
         _write_state(
@@ -274,9 +302,26 @@ def _copy_elsewhere(snapshot: Path, settings: Settings) -> None:
         logger.error("The snapshot could not be copied to %s: %s", directory, error)
 
 
+def reported_replaced(settings: Settings | None = None) -> str | None:
+    """What a running server reported about its database file, or None.
+
+    Checked before the file at the database's path is opened at all: while
+    that server runs, the write-ahead log beside it belongs to the real
+    database, and opening the other file would mix the two.
+    """
+    marker = snapshots_dir(settings) / MARKER_FILE
+    try:
+        return marker.read_text(encoding="utf-8").strip() or "The database file was replaced."
+    except OSError:
+        return None
+
+
 def rollback_problem(settings: Settings | None = None) -> str | None:
     """Why the database looks replaced by an older copy, or None when it does not."""
     settings = settings or get_settings()
+    reported = reported_replaced(settings)
+    if reported:
+        return reported
     state = read_state(settings)
     remembered = _parse_time(state.get("latest_activity"))
     if remembered is None:
@@ -315,10 +360,35 @@ def guard(settings: Settings | None = None) -> None:
     raise RolledBack(message)
 
 
+def set_foreign_log_aside(settings: Settings | None = None) -> Path | None:
+    """After a swap under a running server: move the old database's log away.
+
+    The write-ahead log (and its index) beside the database file then still
+    belong to the database that was there before. Whoever opened the new
+    file next to them would read the two as one. The server must be stopped.
+    Returns where they were put, or None when there was nothing to move.
+    """
+    settings = settings or get_settings()
+    if reported_replaced(settings) is None:
+        return None
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    aside = snapshots_dir(settings) / f"replaced-{stamp}"
+    moved = False
+    for suffix in ("-wal", "-shm"):
+        current = Path(str(settings.database_path) + suffix)
+        if current.exists():
+            aside.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(current), aside / current.name)
+            moved = True
+    return aside if moved else None
+
+
 def accept(settings: Settings | None = None) -> Snapshot | None:
     """The database that is here now is the right one: snapshot it and remember it."""
     settings = settings or get_settings()
+    set_foreign_log_aside(settings)
     with _lock(settings):
+        (snapshots_dir(settings) / MARKER_FILE).unlink(missing_ok=True)
         state = read_state(settings)
         # Forget what was remembered, so that the snapshot below is taken and stands.
         state.pop("latest_activity", None)
@@ -347,6 +417,7 @@ def restore_snapshot(name: str | None = None, settings: Settings | None = None) 
             if current.exists():
                 shutil.move(str(current), aside / current.name)
         shutil.copy2(chosen.path, settings.database_path)
+        (snapshots_dir(settings) / MARKER_FILE).unlink(missing_ok=True)
         contents = describe(settings.database_path) or {}
         _write_state(
             settings,
@@ -363,21 +434,102 @@ def restore_snapshot(name: str | None = None, settings: Settings | None = None) 
 
 # -- while the application runs ----------------------------------------------------------
 
+# Set in a process whose database file was swapped under it (see `watch`).
+_replaced: str | None = None
 
-def start_periodic(settings: Settings | None = None) -> threading.Event | None:
-    """Take a snapshot every few hours. Returns the event that stops it."""
+
+def replaced_problem() -> str | None:
+    """What this process noticed about its database file, or None."""
+    return _replaced
+
+
+def file_identity(path: Path) -> tuple[int, int] | None:
+    """Which file is at a path: device and inode. None when there is none."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (stat.st_dev, stat.st_ino)
+
+
+def mark_replaced(settings: Settings | None = None) -> str:
+    """This process found another file where its database was. Say so, everywhere."""
+    global _replaced
     settings = settings or get_settings()
-    hours = settings.snapshot_hours
-    if hours <= 0:
+    if _replaced is None:
+        _replaced = (
+            f"The file at {settings.database_path} was replaced or removed while the server "
+            "was running. The server still has the real database, but only until it stops; "
+            "it is copied to the snapshots folder. Stop the service, run "
+            "`python -m app restore-snapshot`, start it again — and find out what overwrote "
+            "the data directory (never upload a data/ folder)."
+        )
+        logger.critical(_replaced)
+        with contextlib.suppress(OSError):
+            directory = snapshots_dir(settings)
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / MARKER_FILE).write_text(_replaced, encoding="utf-8")
+    return _replaced
+
+
+def watch(settings: Settings | None = None) -> Callable[[], None] | None:
+    """Look after the database while the server runs. Returns what stops it.
+
+    A connection is kept open for as long as the server lives. Through it
+    the real database stays reachable even when the file at its path is
+    replaced or deleted: the copy that is then made is the only way to get
+    the data out before the server stops.
+    """
+    global _replaced
+    settings = settings or get_settings()
+    path = settings.database_path
+    if not path.is_file():
         return None
     stop = threading.Event()
+    _replaced = None
 
     def run() -> None:
-        while not stop.wait(hours * 3600):
-            try:
-                take_snapshot("scheduled", settings)
-            except Exception:
-                logger.exception("The scheduled snapshot of the database failed")
+        keeper = sqlite3.connect(path, timeout=30)
+        try:
+            keeper.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()  # really open it
+            identity = file_identity(path)
+            hours = settings.snapshot_hours
+            due = time.monotonic() + hours * 3600
+            replaced = False
 
-    threading.Thread(target=run, name="kamispace-snapshots", daemon=True).start()
-    return stop
+            def look() -> None:
+                nonlocal replaced
+                if not replaced and (_replaced or file_identity(path) != identity):
+                    replaced = True
+                    mark_replaced(settings)
+
+            while not stop.wait(CHECK_SECONDS):
+                try:
+                    look()
+                    if replaced:
+                        take_snapshot("rescued", settings, source=keeper)
+                    elif hours > 0 and time.monotonic() >= due:
+                        due = time.monotonic() + hours * 3600
+                        take_snapshot("scheduled", settings)
+                except Exception:
+                    logger.exception("Looking after the database failed")
+            # The server is stopping: one last copy of what it had.
+            try:
+                look()
+                if replaced:
+                    take_snapshot("rescued", settings, source=keeper)
+                else:
+                    take_snapshot("stop", settings)
+            except Exception:
+                logger.exception("The last snapshot before stopping failed")
+        finally:
+            keeper.close()
+
+    thread = threading.Thread(target=run, name="kamispace-database-watch", daemon=True)
+    thread.start()
+
+    def finish() -> None:
+        stop.set()
+        thread.join(timeout=30)
+
+    return finish

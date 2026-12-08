@@ -209,13 +209,14 @@ def test_old_snapshots_are_thinned_out_but_never_the_recent_ones(data_dir, app):
     assert len(snapshots.list_snapshots()) == 300
     snapshots._prune(get_settings())
     kept = snapshots.list_snapshots()
-    # The twenty newest, and one per day for a month.
-    assert [item.name for item in kept[:20]] == sorted(
+    # The newest ones whatever their age, and one per day for a month.
+    newest = snapshots.KEEP_NEWEST
+    assert [item.name for item in kept[:newest]] == sorted(
         (path.name for path in directory.glob("database-*")), reverse=True
-    )[:20]
+    )[:newest]
     days = {item.taken_at.strftime("%Y%m%d") for item in kept}
     assert 28 <= len(days) <= 32
-    assert len(kept) <= 20 + 31
+    assert len(kept) <= newest + 31
     assert kept[-1].taken_at >= now - timedelta(days=31)
 
 
@@ -232,6 +233,7 @@ def test_a_second_copy_goes_to_another_place_when_one_is_configured(
 
 def test_the_scheduled_snapshot_runs_while_the_server_is_up(alice, app, monkeypatch):
     monkeypatch.setenv("KAMISPACE_SNAPSHOT_HOURS", "0.00005")  # every 0.18 s
+    monkeypatch.setattr(snapshots, "CHECK_SECONDS", 0.1)
     get_settings.cache_clear()
     before = len(names())
     alice.create_page("Written while running")
@@ -245,4 +247,142 @@ def test_the_scheduled_snapshot_runs_while_the_server_is_up(alice, app, monkeypa
             time.sleep(0.3)
     assert any(name.endswith("_scheduled.sqlite3") for name in names())
     assert len(names()) > before
+    get_settings.cache_clear()
+
+
+def test_a_database_file_swapped_under_the_running_server_is_rescued(
+    alice, data_dir, template_data_dir, monkeypatch, capsys
+):
+    """A data/ folder uploaded over the server's: the path gets another file while the
+    server goes on with the real one — which would be gone the moment it stops."""
+    monkeypatch.setattr(snapshots, "CHECK_SECONDS", 0.1)
+    alice.create_page("Before the upload")
+    database = get_settings().database_path
+    with TestClient(restart()) as running:  # the server, with its lifespan
+        login = running.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        csrf = {"X-CSRF-Token": login.json()["csrf_token"]}
+        workspace = running.get("/api/bootstrap").json()["workspaces"][0]["id"]
+        page = {"title": "Written while running", "workspace_id": workspace}
+        assert running.post("/api/pages", json=page, headers=csrf).status_code == 201
+        written = {"Before the upload", "Written while running"}
+
+        # An upload writes the new file beside the old one and renames it into place.
+        incoming = database.with_name("incoming.tmp")
+        shutil.copy(template_data_dir / "database.sqlite3", incoming)
+        incoming.replace(database)
+
+        # The server still has the real database and people go on writing. (A
+        # request that would need a new connection is refused instead of being
+        # let loose on the other file.)
+        page = {"title": "Written after the upload", "workspace_id": workspace}
+        made = running.post("/api/pages", json=page, headers=csrf)
+        assert made.status_code in (201, 500), made.text
+        if made.status_code == 201:
+            written.add("Written after the upload")
+
+        deadline = time.time() + 5
+        while time.time() < deadline and snapshots.replaced_problem() is None:
+            time.sleep(0.05)
+        assert "was replaced or removed" in snapshots.replaced_problem()
+        health = running.get("/healthz").json()
+        assert health["status"] == "error" and health["database"] == "replaced"
+    # The server has stopped. What it had is among the snapshots, to the last page.
+    rescued = [item for item in snapshots.list_snapshots() if item.reason == "rescued"]
+    assert rescued
+    assert written <= set(page_titles(rescued[0].path))
+    # Other commands are told before they open the file that is there now.
+    capsys.readouterr()
+    for name in ("migrate", "backup", "status", "snapshots"):
+        assert run(name) == 1, name
+        assert "was replaced or removed while the server was running" in capsys.readouterr().err
+
+    # The file at the path is the uploaded one, untouched; the application will
+    # not start on it (nor open it: the log beside it belongs to the real database) …
+    reset_engine()
+    assert database.read_bytes() == (template_data_dir / "database.sqlite3").read_bytes()
+    with pytest.raises(snapshots.RolledBack):
+        restart()
+    # … and one command brings everything back, moving all of it aside.
+    assert run("restore-snapshot", "--yes") == 0
+    capsys.readouterr()
+    aside = next(snapshots.snapshots_dir().glob("replaced-*"))
+    assert (aside / "database.sqlite3").read_bytes() == (
+        template_data_dir / "database.sqlite3"
+    ).read_bytes()
+    assert snapshots.reported_replaced() is None
+    client = TestClient(restart())
+    login = client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+    assert login.status_code == 200
+    titles = {page["title"] for page in client.get("/api/tree").json()["pages"]}
+    assert written <= titles
+
+
+def test_the_uploaded_file_can_be_accepted_without_mixing_it_with_the_old_one(
+    alice, template_data_dir, monkeypatch, capsys
+):
+    monkeypatch.setattr(snapshots, "CHECK_SECONDS", 0.1)
+    alice.create_page("Only in the real database")
+    database = get_settings().database_path
+    with TestClient(restart()) as running:
+        running.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        incoming = database.with_name("incoming.tmp")
+        shutil.copy(template_data_dir / "database.sqlite3", incoming)
+        incoming.replace(database)
+        deadline = time.time() + 5
+        while time.time() < deadline and snapshots.replaced_problem() is None:
+            time.sleep(0.05)
+    reset_engine()
+    assert run("accept-database") == 0
+    assert "0 user(s), 0 page(s)" in capsys.readouterr().out
+    # The accepted database is the uploaded one and nothing else.
+    assert page_titles() == []
+    restart()
+    # What the server had is still among the snapshots.
+    assert any(
+        "Only in the real database" in page_titles(item.path) for item in snapshots.list_snapshots()
+    )
+
+
+def test_stopping_the_server_keeps_a_last_copy(alice, monkeypatch):
+    monkeypatch.setattr(snapshots, "CHECK_SECONDS", 0.1)
+    time.sleep(1.1)
+    with TestClient(restart()) as running:
+        login = running.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        workspace = running.get("/api/bootstrap").json()["workspaces"][0]["id"]
+        running.post(
+            "/api/pages",
+            json={"title": "Just before stopping", "workspace_id": workspace},
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        )
+        time.sleep(1.1)
+    newest = snapshots.list_snapshots()[0]
+    assert newest.reason == "stop" and "Just before stopping" in page_titles(newest.path)
+    assert snapshots.replaced_problem() is None
+
+
+def test_the_backup_command_checks_what_it_wrote_and_says_what_is_in_it(
+    alice, template_data_dir, tmp_path, monkeypatch, capsys
+):
+    elsewhere = tmp_path / "another-disk"
+    monkeypatch.setenv("KAMISPACE_SNAPSHOT_COPY_DIR", str(elsewhere))
+    get_settings.cache_clear()
+    alice.create_page("Worth keeping")
+    alice.upload(alice.create_page("With a file")["id"])
+    assert run("backup") == 0
+    output = capsys.readouterr().out
+    assert "and checked" in output and "1 user(s), 2 page(s), 1 uploaded file(s)" in output
+    assert "never copy a data/ folder" in output
+    archives = list(get_settings().backups_dir.glob("kamispace-backup-*.zip"))
+    assert len(archives) == 1 and (elsewhere / archives[0].name).is_file()
+    assert any(item.reason == "backup" for item in snapshots.list_snapshots())
+
+    # An old database in the place of the real one is not passed off as a backup.
+    reset_engine()
+    database = get_settings().database_path
+    for suffix in ("-wal", "-shm"):
+        Path(str(database) + suffix).unlink(missing_ok=True)
+    shutil.copy(template_data_dir / "database.sqlite3", database)
+    assert run("backup") == 1
+    assert "OLDER than the last snapshot" in capsys.readouterr().err
+    assert len(list(get_settings().backups_dir.glob("kamispace-backup-*.zip"))) == 1
     get_settings.cache_clear()

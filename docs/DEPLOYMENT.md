@@ -210,11 +210,12 @@ KamiSpace copies its database by itself, into `data/backups/auto/`:
 
 - **before every start** — so before a new version of the code touches the
   data — **before every migration** and **before every restore**;
-- **every 6 hours** while the server runs (`KAMISPACE_SNAPSHOT_HOURS`).
+- **every hour** while the server runs (`KAMISPACE_SNAPSHOT_HOURS`) and
+  **when it stops**.
 
 A snapshot is a whole, checked database file (uploads are not in it: files are
 stored once under the hash of their content and are never rewritten). One is
-kept only when the data differs from the one before. The 20 newest are kept
+kept only when the data differs from the one before. The 48 newest are kept
 whatever their age, and the last of each day for 30 days.
 
 ```bash
@@ -244,6 +245,23 @@ restored file, by a folder copied over `data/` — the application does not
 start and `migrate` does not run; nothing is changed, and the message names
 the three commands: `snapshots` (look), `restore-snapshot` (bring the newest
 back), `accept-database` (the database that is there now is the one to use).
+
+**A database file swapped under the running server is rescued.** Copying or
+uploading a folder that contains its own `data/database.sqlite3` over the
+installation replaces the file while the server goes on working with the real
+one — which exists only as long as the server runs, and is gone at the next
+restart. The server keeps the database open and checks every few seconds that
+the file at its path is still its own. When it is not, it
+
+- copies the real database into the snapshots folder at once (`…_rescued`),
+  again whenever it changes and one last time when it stops;
+- refuses to open the other file, logs what happened and answers `/healthz`
+  with `"database": "replaced"`;
+- leaves a note that makes `migrate`, `backup`, `status` and the next start
+  refuse as well.
+
+Then: stop the service, `python -m app restore-snapshot`, start it. Nothing
+that was written is lost.
 
 Snapshots live in the data directory. To survive the loss of that directory
 or of the disk, give them a second place:
@@ -338,9 +356,30 @@ backup archive across and restore it.
 
 ## 10. Updating
 
+**First, always, the backup command** — before any file of the installation is
+touched:
+
 ```bash
 cd /opt/kamispace && sudo -u kamispace uv run --frozen --no-dev python -m app backup
 ```
+
+It works while the service runs. It writes a full archive (database and
+uploads) and a snapshot, reads the archive back to check it, and says what is
+in it:
+
+```text
+Backup written to /opt/kamispace/data/backups/kamispace-backup-20261208-101500.zip (6.9 MB) and checked.
+Contains:   4 user(s), 212 page(s), 135 uploaded file(s); newest activity 2026-12-08T10:14:52+00:00
+Snapshot:   /opt/kamispace/data/backups/auto/database-20261208-101500-120000_backup.sqlite3
+```
+
+If the numbers are not what you expect, stop there. The command refuses to
+run on a database that is older than the last snapshot, so an old file is
+never passed off as a backup.
+
+Then the code. **Only the code:** with `git pull`, or — when files are copied
+or uploaded — everything *except* the `data/` folder and `.env`. A `data/`
+folder from another machine must never be copied over the server's.
 
 ```bash
 sudo -u kamispace git pull

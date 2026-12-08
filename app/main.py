@@ -110,13 +110,14 @@ def create_app() -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
-        # While the server runs, the database is copied every few hours.
-        stop = snapshots.start_periodic(settings)
+        # While the server runs its database is watched and copied (app/snapshots.py);
+        # stopping takes one last copy.
+        stop = snapshots.watch(settings)
         try:
             yield
         finally:
             if stop is not None:
-                stop.set()
+                stop()
 
     app = FastAPI(
         title="KamiSpace",
