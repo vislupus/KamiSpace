@@ -193,8 +193,15 @@ def run_migrations(assume: str | None = None) -> None:
     """
     from alembic import command
 
+    from app import snapshots
+
     settings = get_settings()
     with _migration_lock(settings):
+        # Never migrate a database that went back in time, and never migrate
+        # without a copy of what is there now.
+        snapshots.guard(settings)
+        if schema_state(settings).status != "ok" or assume is not None:
+            snapshots.take_snapshot("before-migration", settings)
         config = alembic_config()
         if assume is not None:
             command.stamp(config, assume)
@@ -208,7 +215,17 @@ def ensure_schema(settings: Settings | None = None) -> SchemaState:
     A database that is behind is migrated (unless ``auto_migrate`` is off).
     Anything else stops the start with a message that says what to do.
     """
+    from app import snapshots
+
     settings = settings or get_settings()
+    # First of all: is this still the database that was here last time? Then
+    # a copy of it, before this version of the code does anything to it.
+    snapshots.guard(settings)
+    try:
+        snapshots.take_snapshot("start", settings)
+    except Exception:
+        # A full disk must not keep the application down; it is said loudly.
+        logger.exception("The snapshot of the database at start failed")
     state = schema_state(settings)
     if state.status == "behind" and settings.auto_migrate:
         logger.warning(

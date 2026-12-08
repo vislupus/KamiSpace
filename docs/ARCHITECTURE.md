@@ -145,6 +145,30 @@ transaction as the page. Results are filtered through the permission resolver;
 for pages reached through a share, matches on hidden ancestors' titles are
 discarded so search cannot be used to probe them.
 
+### Snapshots and the rollback guard
+
+`app/snapshots.py` copies the database with SQLite's backup API into
+`data/backups/auto/` before every start, migration and restore and every few
+hours while running; identical consecutive copies are dropped (by hash) and
+old ones thinned out. Beside them `state.json` records the newest activity
+seen in the database (the latest of several ever-growing timestamps). At the
+next start or migration a database whose newest activity is *earlier* than
+that was replaced by an older copy: `ensure_schema` and `run_migrations`
+refuse it (`RolledBack`) before anything is written. `restore-snapshot` puts
+a snapshot back, `accept-database` records a deliberate replacement.
+
+A file renamed into the database's place while the server runs leaves the
+server on the old, now unlinked file — invisible in the directory and freed
+when the last process closes it. Each worker therefore keeps one connection
+open for its whole life and compares, every few seconds, the device and inode
+at the database's path with the ones it started with (`watch`). On a
+difference it copies the database out through that connection, writes a
+marker file, and the engine's `do_connect` hook refuses new connections:
+the write-ahead log at the path still belongs to the real database, and a
+connection opening the other file beside it would read the two as one. For
+the same reason every command checks the marker before it opens anything,
+and both `restore-snapshot` and `accept-database` move the old log aside.
+
 ### Backups
 
 `sqlite3.Connection.backup()` produces a consistent snapshot while the server
