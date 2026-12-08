@@ -924,6 +924,81 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     });
   }
 
+  /** How many properties this view does not show. */
+  function hiddenCount(view) {
+    const hidden = new Set(view.hidden ?? []);
+    return db.properties.filter((prop) => hidden.has(prop.id)).length;
+  }
+
+  /**
+   * Which properties a view shows: the columns of a table, the lines on the
+   * cards of a board. Each view has its own choice, and the list stays open
+   * while properties are switched on and off.
+   */
+  function openProperties(anchor) {
+    const list = h('div', { class: 'db-rules db-props' });
+    const draw = () => {
+      const view = currentView();
+      const board = view.type === 'board';
+      const hidden = new Set(view.hidden ?? []);
+      // The name is always shown; a board shows what it is grouped by as its columns.
+      const listed = orderedProperties(view).filter((prop) => prop.type !== 'title' && !(board && prop.id === view.groupBy));
+      const setHidden = (ids) => {
+        changeView({ hidden: [...ids] });
+        draw();
+      };
+      replace(
+        list,
+        h(
+          'div',
+          { class: 'db-props-head' },
+          h('span', { class: 'db-rules-title' }, board ? 'Shown on the cards' : 'Shown in this table'),
+          h(
+            'span',
+            { class: 'db-props-all' },
+            h('button', { type: 'button', onclick: () => setHidden([]) }, 'Show all'),
+            h('button', { type: 'button', onclick: () => setHidden(listed.map((prop) => prop.id)) }, 'Hide all'),
+          ),
+        ),
+        listed.length
+          ? listed.map((prop) => {
+              const shown = !hidden.has(prop.id);
+              return h(
+                'button',
+                {
+                  class: `db-prop-toggle${shown ? ' is-shown' : ''}`,
+                  type: 'button',
+                  role: 'switch',
+                  'aria-checked': String(shown),
+                  dataset: { prop: prop.id },
+                  onclick: () => {
+                    const next = new Set(hidden);
+                    if (shown) next.add(prop.id);
+                    else next.delete(prop.id);
+                    setHidden(next);
+                  },
+                },
+                icon(TYPES[prop.type].icon, 15),
+                h('span', { class: 'db-prop-toggle-name' }, prop.name),
+                icon(shown ? 'eye' : 'eye-off', 15),
+              );
+            })
+          : h('div', { class: 'db-rules-empty' }, 'This database has no other properties yet.'),
+      );
+    };
+    draw();
+    openPopover({
+      anchor,
+      placement: 'bottom-end',
+      className: 'db-rules-popover',
+      content: list,
+      restoreFocus: false,
+      onClose: () => {
+        if (!destroyed) renderToolbar();
+      },
+    });
+  }
+
   function openSorts(anchor) {
     rulesPopover(anchor, {
       title: 'Sort by',
@@ -1037,7 +1112,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       });
       return tab;
     });
-    const control = (name, label, iconName, count, onClick) => {
+    const control = (name, label, iconName, count, onClick, text = null) => {
       const button = h(
         'button',
         {
@@ -1048,7 +1123,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           dataset: { control: name },
         },
         icon(iconName, 15),
-        count ? h('span', null, `${label} · ${count}`) : null,
+        count ? h('span', null, text ?? `${label} · ${count}`) : null,
       );
       button.addEventListener('click', () => onClick(button));
       return button;
@@ -1098,6 +1173,16 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         { class: 'db-controls' },
         control('filter', 'Filter', 'filter', (view.filter ?? []).length, openFilters),
         control('sort', 'Sort', 'sort', (view.sort ?? []).length, openSorts),
+        db.can_edit
+          ? control(
+              'properties',
+              view.type === 'board' ? 'Properties shown on the cards' : 'Properties shown in this view',
+              'eye',
+              hiddenCount(view),
+              openProperties,
+              `${hiddenCount(view)} hidden`,
+            )
+          : null,
         control('search', 'Search', 'search', 0, () => {
           searchOpen = true;
           search.hidden = false;

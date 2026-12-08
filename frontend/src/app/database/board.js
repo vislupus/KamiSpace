@@ -62,10 +62,18 @@ export function renderBoard(ctx) {
         },
         title,
         cardProperties.map((prop) => {
-          const shown = renderValue(prop, valueOf(row, prop));
+          const value = valueOf(row, prop);
+          const shown = renderValue(prop, value);
           // An unticked checkbox says nothing on a card.
-          if (!shown || (prop.type === 'checkbox' && valueOf(row, prop) !== true)) return null;
-          return h('div', { class: 'db-card-prop', title: prop.name }, shown);
+          if (!shown || (prop.type === 'checkbox' && value !== true)) return null;
+          // A bare number or tick does not say what it is: it gets its name.
+          const named = typeof value === 'number' || typeof value === 'boolean';
+          return h(
+            'div',
+            { class: `db-card-prop${named ? ' is-named' : ''}`, title: prop.name, dataset: { prop: prop.id } },
+            named ? h('span', { class: 'db-card-prop-name' }, prop.name) : null,
+            shown,
+          );
         }),
       );
       const rename = () =>
