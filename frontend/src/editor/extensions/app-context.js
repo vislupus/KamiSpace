@@ -24,6 +24,8 @@ const EMPTY = {
   mountDatabase: null,
   /** (view: 'table' | 'board') => Promise<{ id } | null> — new database in this page */
   createDatabase: async () => null,
+  /** (title) => boolean — name the page, if it has no name yet (false: it has one) */
+  adoptTitle: null,
   /** id of the signed-in user */
   currentUserId: null,
   /** (taskKey, checked) => Promise — tick a task assigned to the current user */
