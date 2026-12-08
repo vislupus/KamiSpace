@@ -23,6 +23,7 @@ import { mountDatabase } from './database/index.js';
 import { ADDABLE_TYPES, TYPES, bindSchema, editValue, newId, renderValue, valueOf } from './database/values.js';
 import { openEmojiPicker } from '../lib/emoji-picker.js';
 import { downloadText, importMarkdown } from './import.js';
+import { splitTitlePaste } from '../editor/markdown-paste.js';
 import { navigate, pagePath } from './router.js';
 import { DocSaver } from './saver.js';
 import {
@@ -766,6 +767,29 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     renderCrumbs();
     saveTitle();
   });
+  /** Set the title as if it had been typed (saved, shown in the path and the sidebar). */
+  const setTitle = (value) => {
+    title.value = value;
+    title.dispatchEvent(new Event('input'));
+  };
+  // Several lines pasted into the title: a title is one line. A Markdown
+  // heading on top (or the first line of plain text) becomes the title; the
+  // rest goes into the page, read as Markdown when it is Markdown.
+  title.addEventListener('paste', (event) => {
+    if (!editable || !editor) return;
+    const pasted = splitTitlePaste(event.clipboardData?.getData('text/plain') ?? '');
+    if (pasted.title === null && !pasted.body) return; // one line: an ordinary paste
+    event.preventDefault();
+    if (pasted.title !== null) {
+      const start = title.selectionStart ?? title.value.length;
+      const end = title.selectionEnd ?? start;
+      setTitle((title.value.slice(0, start) + pasted.title + title.value.slice(end)).slice(0, 300));
+    }
+    if (pasted.body.trim()) {
+      editorModule.insertTextAtStart(editor, pasted.body, { markdown: pasted.markdown });
+      editorModule.focusEditorStart(editor);
+    }
+  });
   title.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === 'ArrowDown') {
       event.preventDefault();
@@ -874,6 +898,13 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     createSubPage: (title) =>
       createPage({ parentId: page.id, title, open: false, linkInParent: false }),
     subscribe: (listener) => on('tree', listener),
+    // Markdown pasted into an empty, unnamed page names it with its heading.
+    adoptTitle: (value) => {
+      if (title.value.trim()) return false;
+      title.value = value.slice(0, 300);
+      title.dispatchEvent(new Event('input'));
+      return true;
+    },
     listUsers: () => [...store.users].map(([id, username]) => ({ id, username })),
     userName,
     mountDatabase,

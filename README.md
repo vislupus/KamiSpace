@@ -416,6 +416,16 @@ those in the same parent — are listed; a click opens one, Ctrl+click or the
 middle button in a new tab. A long list shows the pages around the current
 one and *N more*.
 
+**Pasting Markdown** — text copied from a `.md` file, a code editor or an
+assistant's answer is recognised and becomes blocks: headings, lists, to-dos,
+tables (with columns as wide as their content), quotes, code. Pasted into the
+**title**, a heading on top becomes the title and the rest becomes the page —
+the title stays one line. The same happens when a whole document is pasted
+into a page that is still empty and unnamed. Plain text of several lines
+pasted into the title gives it the first line and puts the rest below.
+Ordinary text (a sentence with a dash, a `#hashtag`) stays as it is, and
+inside a code block Markdown is just text.
+
 **Copying from Notion** — select blocks in Notion, copy, paste here: to-dos
 keep their check boxes, toggles (and toggle headings) stay toggles, callouts
 keep their icon, pictures are imported into the page.
@@ -658,6 +668,7 @@ automated tests.
 | Selecting blocks | As in Notion, a selection that spans blocks is made of whole blocks: half of one paragraph together with half of the next cannot be selected. On touch screens the selection is left as the handles set it |
 | Calendar | Holidays follow the Labour Code as in force since 2017 (earlier years are shown without days in lieu); extra days off declared by the government for a single year, and school holidays, are not included. Times are clock times in Europe/Sofia — the zone is fixed, not a setting. An event that runs past midnight is drawn as a bar in the all-day row, not in the time grid. Recurring events and reminders do not exist |
 | Paste from Notion | Notion puts its blocks on the clipboard as HTML made from Markdown; that is what is read. Headings, text with formatting and links, bulleted and numbered lists, to-dos (with their state), toggles and toggle headings, callouts, quotes, code, dividers and tables become the same blocks here. Columns arrive one under the other, and databases, colours and comments do not come along. Pictures are fetched by the server from the address Notion gives (it has to be reachable without signing in, and `KAMISPACE_ALLOW_REMOTE_FETCH` on); the ones that cannot be fetched are left out with a notice. Checked against HTML of the shape Notion produces, not against every Notion version — if a block arrives wrong, `copy(JSON.stringify(kamispaceLastPaste))` in the browser console right after pasting copies exactly what the clipboard held |
+| Paste Markdown | Recognised by what only Markdown has: a heading, a to-do, a table or a code fence — or two lighter signs (list items, quotes, `**bold**`, links). So a pasted shell script whose lines start with `# ` is read as headings: paste such text into a code block. When the clipboard also holds real formatting (a web page, Word, Notion), that is used instead. Pictures given by address become links |
 | Paste from Word | Pictures are recovered from the clipboard's RTF data, which is how Word provides them; tested with clipboard data in Word's format, not with every Word version. Pictures that cannot be recovered are left out with a notice |
 | Embeds | Many sites refuse to be shown inside another page; for those the frame stays empty and the link below it opens the site. Only `https` pages can be embedded |
 | Web bookmarks | Title and description are fetched by the server, which therefore needs outbound internet access (and no proxy in between). Without it the card shows the address |

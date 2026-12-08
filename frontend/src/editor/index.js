@@ -25,6 +25,7 @@ import { Emoji } from './extensions/emoji.js';
 import { BlockEquation, InlineEquation } from './extensions/equation.js';
 import { ImageBlock } from './extensions/image.js';
 import { LinkEditor } from './extensions/link-editor.js';
+import { MarkdownPaste, insertAtStart } from './extensions/markdown-paste.js';
 import { Audio, Video } from './extensions/media.js';
 import { DatabaseBlock } from './extensions/database.js';
 import { NotionKeys } from './extensions/notion-keys.js';
@@ -130,6 +131,7 @@ export function createEditor({
         BlockKeys.configure({ onExitTop }),
         NotionKeys,
         BlockSelection,
+        MarkdownPaste,
         PasteImages.configure({ upload }),
         Uploads.configure({ upload, limits }),
       ]
@@ -173,6 +175,11 @@ export function parseMarkdown(markdown, fallbackTitle = '') {
   } finally {
     editor.destroy();
   }
+}
+
+/** Put pasted text at the top of the page (see extensions/markdown-paste.js). */
+export function insertTextAtStart(editor, text, options) {
+  return insertAtStart(editor, text, options);
 }
 
 /**

@@ -6,7 +6,8 @@
   position: relative;
   /* The gutter is part of the editable element so that block handles and
      drag targets next to the text still belong to the editor. */
-  padding: 6px var(--editor-gutter) 30vh;
+  /* Air between the title and the first line, growing with the text size. */
+  padding: calc(4px + 0.7em) var(--editor-gutter) 30vh;
   outline: none;
   font-size: var(--doc-size, 16px);
   line-height: 1.5;
@@ -104,6 +105,12 @@
 .doc ol {
   margin: 0;
   padding-left: 1.5em;
+}
+/* A list after a line of text (or any other block) stands a little apart
+   from it — less than two paragraphs do, more than two of its own items. */
+.doc > * + :is(ul, ol),
+.doc :is(blockquote, .callout-content, div[data-type="detailsContent"], .column) > * + :is(ul, ol) {
+  margin-top: 0.5em;
 }
 .doc li > p + ul,
 .doc li > p + ol,
@@ -578,6 +585,13 @@ button.callout-icon:disabled {
      and below it for the bar that adds a row. */
   padding: 1px 1px 18px;
 }
+/* A table is a section of its own, like a column layout: air above and below. */
+.doc * + .tableWrapper {
+  margin-top: 1.4em;
+}
+.doc .tableWrapper + * {
+  margin-top: 1.1em;
+}
 .doc table {
   width: 100%;
   margin: 0;
@@ -590,7 +604,8 @@ button.callout-icon:disabled {
 .doc th {
   position: relative;
   min-width: 96px;
-  padding: 7px 9px;
+  /* In ems, so cells keep their proportions at a larger text size. */
+  padding: 0.5em 0.7em;
   border: 1px solid var(--border);
   vertical-align: top;
   text-align: left;
