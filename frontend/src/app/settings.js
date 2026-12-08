@@ -634,7 +634,23 @@ function usersPane(pane) {
   }
 
   function openCreateUser() {
-    const username = field('Username', { required: true, autocapitalize: 'none', spellcheck: false });
+    // The name of somebody else's account: not a sign-in of the person at the
+    // keyboard. Password managers are told to leave the field alone (they
+    // offer their own e-mail addresses and aliases for anything called
+    // "username").
+    const username = field('Username', {
+      required: true,
+      type: 'text',
+      name: 'new-account-name',
+      autocomplete: 'off',
+      autocapitalize: 'none',
+      spellcheck: false,
+      'data-1p-ignore': 'true',
+      'data-lpignore': 'true',
+      'data-bwignore': 'true',
+      'data-protonpass-ignore': 'true',
+      'data-form-type': 'other',
+    });
     const password = field('Initial password', { type: 'password', required: true, minLength: 8, autocomplete: 'new-password' });
     const admin = h('input', { type: 'checkbox' });
     const error = formError();

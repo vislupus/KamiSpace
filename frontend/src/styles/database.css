@@ -1290,3 +1290,79 @@ button.db-calc-cell:hover {
   font-size: 13px;
   line-height: 1.45;
 }
+
+/* -- which properties a view shows ---------------------------------------------------- */
+
+.db-props {
+  min-width: 260px;
+  gap: 2px;
+}
+.db-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+.db-props-all {
+  display: inline-flex;
+  gap: 10px;
+}
+.db-props-all button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.db-props-all button:hover {
+  text-decoration: underline;
+}
+.db-prop-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.db-prop-toggle:hover {
+  background: var(--bg-hover);
+}
+.db-prop-toggle.is-shown {
+  color: var(--text);
+}
+.db-prop-toggle-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-prop-toggle:not(.is-shown) .db-prop-toggle-name {
+  text-decoration: line-through;
+}
+/* A number on a card says what it counts. */
+.db-card-prop.is-named {
+  align-items: baseline;
+  gap: 6px;
+}
+.db-card-prop-name {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

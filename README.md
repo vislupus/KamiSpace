@@ -402,6 +402,11 @@ multi-select, checkbox, URL, text, formula).
 - Views are the tabs above the database: add as many as you like, each with
   its own filters, sorting, visible properties and layout. Click the active
   tab for its options.
+- *Which properties a view shows*: the eye button in the toolbar lists the
+  properties with a switch each — the columns of a table, the lines on the
+  cards of a board. Every view has its own choice, so a board can show two
+  of them while the table shows all. On cards a bare number or tick carries
+  the name of its property.
 - A row opened as a page shows its properties under the title and has normal
   page content below. Rows inherit sharing from the database, can be shared on
   their own, and go to the recycle bin when deleted (with *Undo*).
