@@ -23,6 +23,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     import uvicorn
 
     settings = get_settings()
+    # A database that went back in time is not started on (see app/snapshots.py).
+    if _refuse_rolled_back(settings):
+        return 1
     if settings.auto_migrate:
         run_migrations()
     workers = args.workers or settings.workers
@@ -44,8 +47,97 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _refuse_rolled_back(settings) -> bool:
+    """Say so and return True when the database was replaced by an older copy."""
+    from app import snapshots
+
+    problem = snapshots.rollback_problem(settings)
+    if problem is None:
+        return False
+    print(
+        f"{problem}\n\nNothing was changed. To bring the newest snapshot back:\n"
+        "    python -m app restore-snapshot\n"
+        "To see the snapshots there are:\n"
+        "    python -m app snapshots\n"
+        "If the database that is here now really is the one to use:\n"
+        "    python -m app accept-database",
+        file=sys.stderr,
+    )
+    return True
+
+
+def cmd_snapshots(_args: argparse.Namespace) -> int:
+    """List the automatic snapshots of the database, newest first."""
+    from app import snapshots
+
+    settings = get_settings()
+    found = snapshots.list_snapshots(settings)
+    print(f"Snapshots in {snapshots.snapshots_dir(settings)}:")
+    if not found:
+        print("  none yet (the first is taken when the application starts)")
+    for item in found:
+        contents = snapshots.describe(item.path) or {}
+        print(
+            f"  {item.name}  {item.path.stat().st_size / 1024:8.0f} KB  "
+            f"{contents.get('users', '?')} user(s), {contents.get('pages', '?')} page(s), "
+            f"activity up to {contents.get('latest_activity') or 'none'}"
+        )
+    now = snapshots.describe(settings.database_path)
+    if now:
+        print(
+            f"\nThe database now: {now['users']} user(s), {now['pages']} page(s), "
+            f"activity up to {now['latest_activity'] or 'none'}"
+        )
+    return 1 if _refuse_rolled_back(settings) else 0
+
+
+def cmd_restore_snapshot(args: argparse.Namespace) -> int:
+    from app import snapshots
+
+    settings = get_settings()
+    found = snapshots.list_snapshots(settings)
+    chosen = next((item for item in found if args.name in (None, item.name)), None)
+    if chosen is None:
+        raise AppError(f"Snapshot not found: {args.name or '(there are none)'}")
+    contents = snapshots.describe(chosen.path) or {}
+    print(
+        f"Snapshot {chosen.name}: {contents.get('users')} user(s), {contents.get('pages')} "
+        f"page(s), activity up to {contents.get('latest_activity')}."
+    )
+    if not args.yes:
+        print("\nThis replaces the current database (it is moved aside, not deleted).")
+        print("Stop the server first.")
+        if input("Type 'restore' to continue: ").strip().lower() != "restore":
+            print("Aborted.")
+            return 1
+    reset_engine()
+    result = snapshots.restore_snapshot(chosen.name, settings)
+    run_migrations()
+    print("Restored.")
+    print(f"What was there before was moved to {result['replaced']}")
+    return 0
+
+
+def cmd_accept_database(_args: argparse.Namespace) -> int:
+    """After replacing the database on purpose: this one is the right one."""
+    from app import snapshots
+
+    settings = get_settings()
+    now = snapshots.describe(settings.database_path)
+    if now is None:
+        raise AppError(f"There is no database at {settings.database_path}")
+    snapshots.accept(settings)
+    print(
+        f"Accepted: {now['users']} user(s), {now['pages']} page(s), activity up to "
+        f"{now['latest_activity'] or 'none'}. A snapshot of it was taken."
+    )
+    return 0
+
+
 def cmd_migrate(args: argparse.Namespace) -> int:
     settings = get_settings()
+    if _refuse_rolled_back(settings):
+        return 1
     before = schema_state(settings)
     print(f"Database:   {settings.database_path}")
     print(f"Migrations: {MIGRATIONS_DIR / 'versions'} (newest: {before.head or 'none'})")
@@ -99,8 +191,15 @@ def cmd_status(_args: argparse.Namespace) -> int:
     finally:
         connection.close()
     print(f"Schema:     revision {state.current or 'none'} — {state.status}")
+    from app import snapshots
+
+    kept = snapshots.list_snapshots(settings)
+    newest = f"newest {kept[0].name}" if kept else "none yet"
+    print(f"Snapshots:  {len(kept)} in {snapshots.snapshots_dir(settings)} ({newest})")
     if state.status != "ok":
         print(f"\n{explain(state, settings)}")
+        return 1
+    if _refuse_rolled_back(settings):
         return 1
     return 0
 
@@ -167,8 +266,14 @@ def cmd_restore(args: argparse.Namespace) -> int:
         if input("Type 'restore' to continue: ").strip().lower() != "restore":
             print("Aborted.")
             return 1
+    from app import snapshots
+
+    # A copy of what is about to be replaced, in addition to moving it aside.
+    snapshots.take_snapshot("before-restore")
     reset_engine()
     result = backups.restore_backup(archive)
+    # Going back to a backup is going back in time on purpose.
+    snapshots.accept()
     run_migrations()
     print("Restore complete.")
     print(f"The previous data was moved to {result['previous_data']}")
@@ -194,6 +299,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Proxies trusted for X-Forwarded-* headers (default: 127.0.0.1)",
     )
     run.set_defaults(func=cmd_run)
+
+    listing = commands.add_parser("snapshots", help="List the automatic snapshots of the database")
+    listing.set_defaults(func=cmd_snapshots)
+
+    back = commands.add_parser(
+        "restore-snapshot",
+        help="Replace the database with a snapshot (the newest unless one is named)",
+    )
+    back.add_argument("name", nargs="?", help="File name of the snapshot (see `snapshots`)")
+    back.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
+    back.set_defaults(func=cmd_restore_snapshot)
+
+    accept = commands.add_parser(
+        "accept-database",
+        help="Use the database that is there now, although it is older than the last snapshot",
+    )
+    accept.set_defaults(func=cmd_accept_database)
 
     status = commands.add_parser(
         "status", help="Show which code and data are in use and whether they fit together"

@@ -202,6 +202,63 @@ Avoid plain HTTP even internally. If you must use it, leave
 
 ## 8. Backups
 
+There are two kinds, and both matter.
+
+### Automatic snapshots of the database
+
+KamiSpace copies its database by itself, into `data/backups/auto/`:
+
+- **before every start** — so before a new version of the code touches the
+  data — **before every migration** and **before every restore**;
+- **every 6 hours** while the server runs (`KAMISPACE_SNAPSHOT_HOURS`).
+
+A snapshot is a whole, checked database file (uploads are not in it: files are
+stored once under the hash of their content and are never rewritten). One is
+kept only when the data differs from the one before. The 20 newest are kept
+whatever their age, and the last of each day for 30 days.
+
+```bash
+sudo -u kamispace uv run --frozen --no-dev python -m app snapshots
+```
+
+lists them with what each contains. To go back to one (the newest unless a
+name is given) — the service stopped; what is replaced is moved to
+`data/backups/auto/replaced-…/`, never deleted:
+
+```bash
+sudo systemctl stop kamispace
+```
+
+```bash
+sudo -u kamispace uv run --frozen --no-dev python -m app restore-snapshot
+```
+
+```bash
+sudo systemctl start kamispace
+```
+
+**A database that went back in time is refused.** KamiSpace remembers how
+recent the newest activity in the database was when it last copied it. If the
+database file is later *older* than that — replaced by an old copy, by a
+restored file, by a folder copied over `data/` — the application does not
+start and `migrate` does not run; nothing is changed, and the message names
+the three commands: `snapshots` (look), `restore-snapshot` (bring the newest
+back), `accept-database` (the database that is there now is the one to use).
+
+Snapshots live in the data directory. To survive the loss of that directory
+or of the disk, give them a second place:
+
+```bash
+# in .env — another disk or a mounted share
+KAMISPACE_SNAPSHOT_COPY_DIR=/mnt/backup/kamispace
+```
+
+Never copy a `data/` folder from another machine over the server's one when
+updating: the code is updated with `git pull` (section 10); `data/` belongs
+to the server.
+
+### Full backup archives
+
 A backup archive contains a consistent database snapshot (SQLite online backup
 API — safe while the service runs), all uploads and a manifest.
 
@@ -312,7 +369,7 @@ curl -s http://127.0.0.1:8000/healthz
 ```
 
 It answers with the version and whether the database fits it, for example
-`{"status":"ok","version":"0.3.0","schema":"ok","revision":"0003"}`. An answer
+`{"status":"ok","version":"0.4.0","schema":"ok","revision":"0003"}`. An answer
 without `version` comes from a release older than 0.2.0. And to see which code and
 which data a command (or the service's own environment) is using:
 
@@ -321,7 +378,7 @@ sudo -u kamispace uv run --frozen --no-dev python -m app status
 ```
 
 ```text
-KamiSpace 0.3.0 (needs schema revision 0003)
+KamiSpace 0.4.0 (needs schema revision 0003)
 Code:       /opt/kamispace
 Migrations: /opt/kamispace/migrations/versions (newest: 0003)
 Data:       /opt/kamispace/data
@@ -329,6 +386,7 @@ Database:   /opt/kamispace/data/database.sqlite3
 Log:        /opt/kamispace/data/logs/kamispace.log
 Contents:   4 user(s), 212 page(s)
 Schema:     revision 0003 — ok
+Snapshots:  14 in /opt/kamispace/data/backups/auto (newest database-20261208-101500_start.sqlite3)
 ```
 
 The check does not trust the revision number alone: the tables and columns
@@ -351,6 +409,8 @@ environment (`KAMISPACE_DATA_DIR`, `.env`).
 | Symptom | Check |
 |---|---|
 | 502 from the proxy | `systemctl status kamispace`, `journalctl -u kamispace -n 50` |
+| The service does not start, the log says the database "is OLDER than the last snapshot of it" | The database file was replaced by an old copy. Nothing was changed. `python -m app snapshots` shows what there is; `python -m app restore-snapshot` brings the newest back (section 8) |
+| Nobody can sign in after an update, or pages are gone | Check `python -m app status`: *Contents* shows how many users and pages the database has. If it is not what it should be, the wrong database is in `data/` — see the line above |
 | "Something went wrong" / 500 on every page right after an update | The running code and the database do not match. `curl …/healthz`: no `version` in the answer → the service still runs the old code, deploy the new code where the service runs and restart; `"schema"` other than `ok` → `python -m app status` explains it and names the command. The exact error is at the end of `data/logs/kamispace.log` (`no such column: pages.small_text` = old code, new database; `no such column: pages.kind` = new code, old database) |
 | The service does not start after an update, the log says "schema revision … does not know" | The database was upgraded by a newer version than the code that is starting: update the code in that directory (`git pull`, `uv sync`) |
 | "Cross-site request blocked" when saving | The proxy must pass the original `Host` header |

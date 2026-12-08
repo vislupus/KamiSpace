@@ -167,6 +167,8 @@ full, commented list. The most relevant ones:
 |---|---|---|
 | `KAMISPACE_ENV` | `development` | `production` hides API docs and caches the asset manifest |
 | `KAMISPACE_HOST` / `KAMISPACE_PORT` | `127.0.0.1` / `8000` | Listen address |
+| `KAMISPACE_SNAPSHOT_HOURS` | `6` | Hours between automatic snapshots of the database while the server runs (one is also taken before every start, migration and restore); `0` turns the scheduled ones off |
+| `KAMISPACE_SNAPSHOT_COPY_DIR` | empty | A second place for every snapshot (another disk, a mounted share) |
 | `KAMISPACE_WORKERS` | `1` | Worker processes of `python -m app run`; 2–4 when many people work at once |
 | `KAMISPACE_DATA_DIR` | `data` | Where all persistent data lives (relative to the project) |
 | `KAMISPACE_ALLOWED_HOSTS` | *(any)* | Comma separated host names to accept |

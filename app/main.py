@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import tempfile
 from urllib.parse import urlsplit
@@ -15,7 +16,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
-from app import __version__
+from app import __version__, snapshots
 from app.api import api_router
 from app.config import BASE_DIR, Settings, get_settings
 from app.deps import SAFE_METHODS
@@ -107,9 +108,20 @@ def create_app() -> FastAPI:
         schema.current,
     )
 
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        # While the server runs, the database is copied every few hours.
+        stop = snapshots.start_periodic(settings)
+        try:
+            yield
+        finally:
+            if stop is not None:
+                stop.set()
+
     app = FastAPI(
         title="KamiSpace",
         version=__version__,
+        lifespan=lifespan,
         docs_url=None if settings.is_production else "/api/docs",
         redoc_url=None,
         openapi_url=None if settings.is_production else "/api/openapi.json",
