@@ -43,3 +43,50 @@ test('the room under the title grows with the text, on every kind of page', asyn
     }
   }
 });
+
+test('changing the text size moves everything at once, also with animations switched off', async ({ page }) => {
+  // "Reduce motion" in the system settings (Windows: Animation effects off).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const session = await signIn(page);
+  const created = await api(page, session, 'POST', '/api/pages', {
+    title: 'Sizes',
+    workspace_id: await personalWorkspaceId(page),
+    content: doc('First line'),
+  });
+  const layout = () =>
+    page.evaluate(() => {
+      const title = document.querySelector('.page-title');
+      const first = document.querySelector('.doc > p');
+      return {
+        font: parseFloat(getComputedStyle(title).fontSize),
+        // The title's box fits its text exactly …
+        fits: title.scrollHeight === Math.round(title.getBoundingClientRect().height),
+        box: Math.round(title.getBoundingClientRect().height),
+        // … and the first line sits where the title ends, plus its gap.
+        first: Math.round(first.getBoundingClientRect().top),
+      };
+    });
+
+  // What each size looks like when the page is opened at it.
+  const expected = {};
+  for (const size of [16, 18, 20]) {
+    await api(page, session, 'PATCH', `/api/pages/${created.id}`, { text_size: size });
+    await page.goto(`/p/${created.id}`);
+    await expect(page.locator('.doc > p')).toBeVisible();
+    expected[size] = await layout();
+  }
+  expect(expected[18].first).toBeGreaterThan(expected[16].first);
+  expect(expected[20].first).toBeGreaterThan(expected[18].first);
+
+  await api(page, session, 'PATCH', `/api/pages/${created.id}`, { text_size: 16 });
+  await page.goto(`/p/${created.id}`);
+  await page.getByRole('button', { name: 'Page menu' }).last().click();
+  await page.locator('.menu-item', { hasText: 'Appearance & layout' }).click();
+  await page.getByRole('menuitem', { name: /Text size/ }).click();
+  const preset = (name) => page.locator('.text-size-presets button', { hasText: new RegExp(`^${name}$`) });
+  // The same layout whichever size it is reached from: up or down.
+  for (const [name, size] of [['Large', 18], ['Larger', 20], ['Large', 18], ['Default', 16], ['Large', 18]]) {
+    await preset(name).click();
+    expect(await layout(), `${name} (${size} px)`).toEqual(expected[size]);
+  }
+});

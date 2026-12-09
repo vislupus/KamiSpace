@@ -93,6 +93,11 @@ button {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* No transitions at all — not very short ones. A duration, however
+       small, on every element turns each change of size into a transition
+       that starts a frame later: what the page measures right after changing
+       something (the height of the title when the text size changes, a
+       field that grows as it is typed in) would be the old value. */
+    transition: none !important;
   }
 }
