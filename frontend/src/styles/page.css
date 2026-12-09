@@ -38,11 +38,11 @@
 .page-icon {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
+  width: 78px;
+  height: 78px;
   margin: 0 0 4px -6px;
   border-radius: var(--radius-l);
-  font-size: 46px;
+  font-size: 78px;
   line-height: 1;
 }
 button.page-icon:hover {
