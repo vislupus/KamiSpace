@@ -75,7 +75,8 @@ button.page-icon:hover {
   display: block;
   width: 100%;
   margin: 0;
-  padding: 2px 0 4px;
+  /* In ems of the title: the same share of it at every text size. */
+  padding: 0.05em 0 0.1em;
   border: 0;
   outline: none;
   resize: none;

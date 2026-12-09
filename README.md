@@ -146,10 +146,8 @@ uv run --no-dev python -m app run
 ```
 
 Then put a reverse proxy with HTTPS in front of it and run it as a service:
-
-- `deploy/kamispace.service` — systemd unit
-- `deploy/nginx.conf.example` — nginx reverse proxy (HTTPS via certbot)
-- `deploy/Caddyfile.example` — Caddy alternative (automatic HTTPS)
+`docs/DEPLOYMENT.md` has a systemd unit and the nginx and Caddy
+configurations to copy.
 
 One server process handles a small team comfortably (requests are served from
 a thread pool). When many people work at the same time, start several workers
@@ -628,7 +626,6 @@ frontend/               frontend sources (vanilla JS modules, CSS) and tests
 static/                 served assets; static/dist is the built bundle
 migrations/             Alembic migrations
 tests/                  pytest suite
-deploy/                 systemd, nginx and Caddy examples
 docs/                   architecture, deployment and security notes
 data/                   all runtime data (git-ignored)
 ```

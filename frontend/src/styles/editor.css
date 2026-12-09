@@ -7,7 +7,7 @@
   /* The gutter is part of the editable element so that block handles and
      drag targets next to the text still belong to the editor. */
   /* Air between the title and the first line, growing with the text size. */
-  padding: calc(4px + 0.7em) var(--editor-gutter) 30vh;
+  padding: 0.95em var(--editor-gutter) 30vh;
   outline: none;
   font-size: var(--doc-size, 16px);
   line-height: 1.5;

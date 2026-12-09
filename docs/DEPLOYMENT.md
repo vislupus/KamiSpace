@@ -75,11 +75,47 @@ creates the database (`data/database.sqlite3`) and applies all migrations.
 
 ## 6. Run as a service
 
-```bash
-sudo cp deploy/kamispace.service /etc/systemd/system/kamispace.service
+Create `/etc/systemd/system/kamispace.service` with this content, adjusting
+`User`, `WorkingDirectory` and the path to uv to your installation:
+
+```ini
+[Unit]
+Description=KamiSpace knowledge workspace
+After=network.target
+
+[Service]
+Type=simple
+User=kamispace
+Group=kamispace
+WorkingDirectory=/opt/kamispace
+Environment=KAMISPACE_ENV=production
+# Worker processes: 1 for a small team, 2-4 (about one per CPU core) when many
+# people work at the same time. Can also be set as KAMISPACE_WORKERS in .env.
+#Environment=KAMISPACE_WORKERS=4
+Environment=UV_CACHE_DIR=/opt/kamispace/.uv-cache
+Environment=UV_PYTHON_INSTALL_DIR=/opt/kamispace/.python
+# --frozen: use exactly the versions in uv.lock; --no-dev: skip test tooling.
+ExecStart=/usr/local/bin/uv run --frozen --no-dev python -m app run
+Restart=on-failure
+RestartSec=3
+
+# Hardening: the service only ever needs to write inside its own directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/kamispace
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-Check `User`, `WorkingDirectory` and the uv path in the unit file, then:
+Then:
 
 ```bash
 sudo systemctl daemon-reload && sudo systemctl enable --now kamispace
@@ -142,11 +178,45 @@ this connection.
 sudo apt install -y nginx certbot python3-certbot-nginx
 ```
 
-```bash
-sudo cp deploy/nginx.conf.example /etc/nginx/sites-available/kamispace
+Create `/etc/nginx/sites-available/kamispace` (replace `notes.example.com`
+with your host name):
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name notes.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name notes.example.com;
+
+    # certbot fills these in; shown here for a manually managed certificate.
+    ssl_certificate     /etc/letsencrypt/live/notes.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/notes.example.com/privkey.pem;
+
+    # Must be at least KAMISPACE_MAX_UPLOAD_MB (default 100), plus a little room.
+    client_max_body_size 110m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        # Large uploads and backup downloads are streamed, not buffered to disk.
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }
+}
 ```
 
-Replace `notes.example.com` in that file, then:
+Then:
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/kamispace /etc/nginx/sites-enabled/kamispace
@@ -162,7 +232,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 certbot installs the certificate and renews it automatically.
 
-Important details in the example configuration:
+Important details in this configuration:
 
 - `client_max_body_size` must be at least `KAMISPACE_MAX_UPLOAD_MB`.
 - `Host`, `X-Forwarded-For` and `X-Forwarded-Proto` are passed on. KamiSpace
@@ -179,11 +249,17 @@ Caddy obtains and renews certificates by itself:
 sudo apt install -y caddy
 ```
 
-```bash
-sudo cp deploy/Caddyfile.example /etc/caddy/Caddyfile
-```
+Put this in `/etc/caddy/Caddyfile` (with your host name), then
+`sudo systemctl reload caddy`:
 
-Replace the host name, then `sudo systemctl reload caddy`.
+```caddy
+notes.example.com {
+    request_body {
+        max_size 110MB
+    }
+    reverse_proxy 127.0.0.1:8000
+}
+```
 
 ### Firewall
 

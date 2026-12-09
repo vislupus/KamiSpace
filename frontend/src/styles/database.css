@@ -819,8 +819,10 @@ button.db-calc-cell:hover {
 .page.is-database {
   max-width: 1500px;
 }
+/* The room under the title follows the page's text size, as it does on a
+   page of text: a bigger title does not sit on top of what comes after it. */
 .page.is-database .editor {
-  padding: 4px var(--editor-gutter) 30vh;
+  padding: calc(4px + 8px * var(--doc-scale, 1)) var(--editor-gutter) 30vh;
 }
 
 /* -- properties of a row, at the top of its page ------------------------------ */
@@ -828,8 +830,8 @@ button.db-calc-cell:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 6px var(--editor-gutter) 10px;
-  padding-bottom: 10px;
+  margin: calc(2px + 8px * var(--doc-scale, 1)) var(--editor-gutter) calc(2px + 8px * var(--doc-scale, 1));
+  padding-bottom: calc(2px + 8px * var(--doc-scale, 1));
   border-bottom: 1px solid var(--border);
   font-size: 14px;
 }
