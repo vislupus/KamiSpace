@@ -308,7 +308,7 @@ def test_a_revision_mark_that_does_not_match_the_tables_is_found_and_repaired(
     use_empty_database(tmp_path, monkeypatch)
     get_settings().ensure_directories()
     command.upgrade(alembic_config(), "0002")
-    _set_revision("0003")
+    _set_revision("0004")
 
     state = schema_state()
     assert state.status == "damaged"
@@ -319,14 +319,14 @@ def test_a_revision_mark_that_does_not_match_the_tables_is_found_and_repaired(
     assert cli_main(["migrate"]) == 1
     captured = capsys.readouterr()
     assert "up to date" not in captured.out
-    assert "migrate --assume 0002" in captured.err
+    assert "migrate --assume 0003" in captured.err
     assert cli_main(["status"]) == 1
     assert "damaged" in capsys.readouterr().out
 
     assert cli_main(["migrate", "--assume", "nonsense"]) == 1
     assert "Unknown revision" in capsys.readouterr().err
     assert cli_main(["migrate", "--assume", "0002"]) == 0
-    assert "Upgraded from schema revision 0002 to 0003" in capsys.readouterr().out
+    assert "Upgraded from schema revision 0002 to 0004" in capsys.readouterr().out
     assert schema_state().status == "ok"
     assert {"kind", "text_size"} <= _page_columns() and "small_text" not in _page_columns()
     client = TestClient(create_app())
@@ -342,13 +342,13 @@ def test_code_without_its_migration_files_says_so(tmp_path, monkeypatch, capsys)
 
     use_empty_database(tmp_path, monkeypatch)
     run_migrations()
-    monkeypatch.setattr(schema, "REQUIRED_REVISION", "0004")
+    monkeypatch.setattr(schema, "REQUIRED_REVISION", "0005")
     assert schema.schema_state().status == "incomplete"
     with pytest.raises(schema.SchemaError, match="migrations/ folder"):
         create_app()
     assert cli_main(["migrate"]) == 1
     captured = capsys.readouterr()
-    assert "needs schema revision 0004" in captured.err and "up to date" not in captured.out
+    assert "needs schema revision 0005" in captured.err and "up to date" not in captured.out
     _done()
 
 
@@ -358,9 +358,9 @@ def test_migrate_and_status_report_what_they_looked_at(data_dir, capsys):
     assert cli_main(["migrate"]) == 0
     output = capsys.readouterr().out
     assert str(data_dir / "database.sqlite3") in output
-    assert "Already up to date: schema revision 0003, all tables checked." in output
+    assert "Already up to date: schema revision 0004, all tables checked." in output
     assert cli_main(["status"]) == 0
     output = capsys.readouterr().out
     assert str(data_dir) in output and "migrations" in output
-    assert "revision 0003 — ok" in output
+    assert "revision 0004 — ok" in output
     assert "0 user(s), 0 page(s)" in output

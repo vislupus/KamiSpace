@@ -43,6 +43,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # What the person chose for themselves: language, how dates and numbers
+    # are written. Missing keys mean "the default".
+    prefs: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
 
 class UserSession(Base):
@@ -153,6 +156,8 @@ class Page(Base):
     # Size of ordinary text in pixels; headings scale with it.
     text_size: Mapped[int] = mapped_column(Integer, default=16)
     full_width: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The small map of the page's headings at its right edge.
+    show_toc: Mapped[bool] = mapped_column(Boolean, default=True)
     # A locked page cannot be edited until somebody with edit rights unlocks it.
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
     # "page", or "database": a page that holds a table of rows. The rows are
@@ -220,6 +225,37 @@ class PageVersion(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     __table_args__ = (UniqueConstraint("page_id", "number", name="uq_page_version_number"),)
+
+
+class Comment(Base):
+    """A comment on a page. The comments of one discussion share its ``thread``.
+
+    A discussion is either about the page as a whole (kind ``page``) or about
+    a passage of its text (kind ``text``): then ``thread`` is also the id of
+    the comment mark that the passage carries in the document.
+    """
+
+    __tablename__ = "comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    page_id: Mapped[int] = mapped_column(ForeignKey("pages.id", ondelete="CASCADE"), index=True)
+    thread: Mapped[str] = mapped_column(String(24))
+    kind: Mapped[str] = mapped_column(String(8), default="page")
+    # The passage the discussion was started on, as it read at that moment.
+    quote: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    author_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    body: Mapped[str] = mapped_column(String(4000))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    edited_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Set on every comment of a discussion that was resolved.
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    resolved_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (Index("ix_comments_thread", "page_id", "thread"),)
 
 
 class Task(Base):

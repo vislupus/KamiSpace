@@ -8,7 +8,13 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.deps import Db, UserAccess
-from app.schemas import DatabaseCreateIn, DatabaseUpdateIn, RowCreateIn, RowUpdateIn
+from app.schemas import (
+    DatabaseCreateIn,
+    DatabaseUpdateIn,
+    FormAnswerIn,
+    RowCreateIn,
+    RowUpdateIn,
+)
 from app.services import databases, pages
 
 router = APIRouter(prefix="/databases", tags=["databases"])
@@ -74,7 +80,23 @@ def create_row(page_id: int, body: RowCreateIn, access: UserAccess, db: Db) -> d
         after_id=body.after_id,
     )
     db.commit()
-    return databases.serialize_row(row, access.page_role(row.id))
+    return databases.row_out(db, access, row)
+
+
+@router.get("/{page_id}/excerpts")
+def excerpts(page_id: int, access: UserAccess, db: Db) -> JSONResponse:
+    """The first lines of each row's page, for the feed."""
+    database = databases.require_database(access, page_id)
+    return JSONResponse({"excerpts": databases.excerpts(db, access, database)})
+
+
+@router.post("/{page_id}/forms/{view_id}", status_code=201)
+def submit_form(
+    page_id: int, view_id: str, body: FormAnswerIn, access: UserAccess, db: Db
+) -> dict[str, Any]:
+    row = databases.submit_form(db, access, page_id, view_id, title=body.title, values=body.values)
+    db.commit()
+    return {"id": row.id, "title": row.title}
 
 
 @router.patch("/{page_id}/rows/{row_id}")
@@ -85,4 +107,4 @@ def update_row(
         db, access, page_id, row_id, fields=body.model_dump(exclude_unset=True)
     )
     db.commit()
-    return databases.serialize_row(row, access.page_role(row.id))
+    return databases.row_out(db, access, row)

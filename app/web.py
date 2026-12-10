@@ -15,6 +15,7 @@ from app.config import BASE_DIR, get_settings
 from app.deps import get_optional_session
 from app.models import UserSession
 from app.schema import schema_state
+from app.services import prefs
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
@@ -98,7 +99,10 @@ def app_shell(request: Request, session: OptionalSession) -> Response:
         target = request.url.path
         suffix = f"?next={target}" if target != "/" else ""
         return RedirectResponse(f"/login{suffix}", status_code=303)
-    return _render(request, "app.html", "src/main.js", title="KamiSpace")
+    # The language is known before the first script runs, so nothing is drawn
+    # in one language and redrawn in another.
+    language = prefs.read(session.user)["language"]
+    return _render(request, "app.html", "src/main.js", title="KamiSpace", language=language)
 
 
 @router.get("/healthz")

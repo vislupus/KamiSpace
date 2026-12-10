@@ -235,6 +235,12 @@ def test_invitation_flow(admin, anon, client_factory):
         "is_active": True,
         "created_at": ok.json()["user"]["created_at"],
         "last_login_at": None,
+        "prefs": {
+            "language": "en",
+            "date_style": "dots",
+            "thousands": "space",
+            "decimal": "comma",
+        },
     }
 
     reuse = client_factory().http.post(
