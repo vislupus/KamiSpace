@@ -816,8 +816,11 @@ button.db-calc-cell:hover {
 .database-block textarea {
   user-select: text;
 }
-/* A database opened as a page is as wide as the window, or (the page's
-   "Full width" switch off) as narrow as a page of text is. */
+/* A database opened as a page has room for its columns (up to 1500 px), or
+   with the page's "Full width" switch on, the whole window. */
+.page.is-database {
+  max-width: 1500px;
+}
 .page.is-database.is-wide {
   max-width: none;
 }

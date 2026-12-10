@@ -16,6 +16,25 @@ export function mountToc({ scroller, content, host }) {
   let frame = 0;
   let timer = 0;
   let shown = true;
+  let placed = 0;
+
+  // Like in Notion: the map starts below the cover (never on the picture)
+  // and, once the cover has scrolled away, stays near the top of the window.
+  function place() {
+    placed = 0;
+    if (el.hidden) return;
+    const top = scroller.getBoundingClientRect().top;
+    const cover = scroller.querySelector('.page-cover');
+    const coverBottom = cover?.isConnected && cover.offsetHeight ? cover.getBoundingClientRect().bottom : top;
+    const at = Math.round(Math.max(top + 48, coverBottom + 56));
+    el.style.top = `${at}px`;
+    const room = Math.max(120, window.innerHeight - at - 24);
+    el.style.maxHeight = `${room}px`;
+    list.style.maxHeight = `${room}px`;
+  }
+  const schedule = () => {
+    if (!placed) placed = requestAnimationFrame(place);
+  };
 
   function collect() {
     headings = [...content.querySelectorAll(HEADINGS)].filter(
@@ -76,12 +95,18 @@ export function mountToc({ scroller, content, host }) {
     );
     active = -1;
     mark();
+    place();
   }
 
   const onScroll = () => {
     if (!frame) frame = requestAnimationFrame(mark);
+    schedule();
   };
   scroller.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', schedule);
+  // A cover added, removed or loaded moves the map.
+  const resized = new ResizeObserver(schedule);
+  for (const part of [scroller.querySelector('.page-cover'), content]) if (part) resized.observe(part);
 
   return {
     /** The text changed: look at the headings again (not on every key). */
@@ -97,6 +122,9 @@ export function mountToc({ scroller, content, host }) {
     destroy() {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(placed);
+      resized.disconnect();
+      window.removeEventListener('resize', schedule);
       scroller.removeEventListener('scroll', onScroll);
       el.remove();
     },

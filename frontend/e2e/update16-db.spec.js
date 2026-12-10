@@ -313,18 +313,22 @@ test('a form is built from the properties and its answers become rows', async ({
   await context.close();
 });
 
-test('a database page uses the whole width, or the width of a text page', async ({ page }) => {
+test('a database page uses the whole width, or the width it always had', async ({ page }) => {
+  // A wide screen, where the two differ.
+  await page.setViewportSize({ width: 2000, height: 900 });
   const database = await makeDatabase(page, { title: `Wide ${Date.now()}`, rows: [['A row']] });
   await page.goto(`/p/${database.id}`);
   await expect(page.locator('.db-row[data-row]')).toHaveCount(1);
   const width = async () => Math.round((await page.locator('.db').boundingBox()).width);
-  const wide = await width();
-  expect(wide).toBeGreaterThan(900);
+  expect(await width()).toBeGreaterThan(1550);
   await shot(page, 'database-wide');
   await page.getByRole('button', { name: 'Page menu' }).click();
   await page.getByRole('menuitem', { name: 'Appearance & layout' }).click();
   await page.locator('.appearance').getByRole('switch', { name: 'Full width' }).click();
-  await expect.poll(width).toBeLessThan(800);
+  // Switched off it is as before: room for the columns, up to 1500 px, not
+  // the narrow column of a text page.
+  await expect.poll(width).toBeLessThanOrEqual(1500);
+  expect(await width()).toBeGreaterThan(1300);
   await shot(page, 'database-narrow');
   await expect.poll(async () => (await api(page, session, 'GET', `/api/pages/${database.id}`)).full_width).toBe(false);
 });

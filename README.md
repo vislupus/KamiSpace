@@ -427,7 +427,8 @@ multi-select, checkbox, URL, text, formula, relation, rollup). The views are
   hidden from them: view access lets them open the database too.)
 - *Width*: a database opened as a page uses the whole width of the window, so
   a wide table has room. *Appearance & layout* → *Full width* in the page
-  menu switches it to the width of a text page and back.
+  menu switches that off: the database is then up to 1500 px wide, as it
+  always was.
 - Views are the tabs above the database: add as many as you like, each with
   its own filters, sorting, visible properties and layout. Click the active
   tab for its options.
