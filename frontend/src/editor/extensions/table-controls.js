@@ -330,6 +330,9 @@ class TableControlsView {
         if (after && axis === 'row') {
           const cell = after.map.map[(after.map.height - 1) * after.map.width];
           this.editor.commands.setTextSelection(start + cell + 2);
+          // Tiptap's focus() waits a frame when the editor had no focus:
+          // a key pressed right away would be lost.
+          this.view.focus();
         }
       }
       requestAnimationFrame(() => this.place());
