@@ -3,7 +3,9 @@
 // as the whole page when a database is opened by itself.
 import { api } from '../../lib/api.js';
 import { dateInput } from '../../lib/datepicker.js';
+import { copyText } from '../../lib/clipboard.js';
 import { h, replace } from '../../lib/dom.js';
+import { t } from '../../lib/i18n.js';
 import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
 import { confirmDialog, promptDialog } from '../../lib/modal.js';
@@ -16,7 +18,10 @@ import { openPeek, peekedPageId } from '../peek.js';
 import { pagePath } from '../router.js';
 import { addRowPage, on, patchPage, refreshTree, removePage, store } from '../store.js';
 import { renderBoard } from './board.js';
+import { renderFeed } from './feed.js';
+import { defaultForm, renderForm } from './form.js';
 import { PRESETS, openFormulaEditor, openPresetBuilder } from './formula-editor.js';
+import { renderGallery } from './gallery.js';
 import { renderTable } from './table.js';
 import { renameProperty } from '../../lib/formula.js';
 import {
@@ -31,15 +36,37 @@ import {
   matchesFilter,
   newId,
   openPropertyEditor,
+  openRollupEditor,
+  relatedDatabase,
   textOf,
   valueOf,
 } from './values.js';
 
-const VIEW_ICONS = { table: 'table', board: 'kanban' };
+const VIEW_ICONS = { table: 'table', board: 'kanban', gallery: 'gallery', feed: 'feed', form: 'form' };
+/** The kinds of view, in the order they are offered: [type, name, what it is]. */
+const VIEW_KINDS = [
+  ['table', 'Table', 'Rows and columns'],
+  ['board', 'Board', 'Cards in columns, grouped by a property'],
+  ['gallery', 'Gallery', 'Cards with the cover of each page'],
+  ['feed', 'Feed', 'Pages one under another, with their comments'],
+  ['form', 'Form', 'Questions whose answers become rows'],
+];
 const GROUPABLE = new Set(['select', 'status', 'person']);
 
 function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * What the server knows about the related databases, plus the pages that
+ * were linked here a moment ago and are still on their way to be saved.
+ */
+function mergeRelated(known, fresh) {
+  const merged = { ...fresh };
+  for (const [id, entry] of Object.entries(merged)) {
+    merged[id] = { ...entry, rows: { ...(known?.[id]?.rows ?? {}), ...entry.rows } };
+  }
+  return merged;
 }
 
 /**
@@ -60,6 +87,14 @@ export function mountDatabase({ container, databaseId, inline = false }) {
   let db = null;
   let destroyed = false;
   let viewId = storageGet(viewKey, null);
+  // A link to a form (…?form=<view>) shows that form and nothing else.
+  const formOnly = inline ? null : new URLSearchParams(location.search).get('form');
+  /** Forms shown the way they are filled in (the preview), by view id. */
+  const previewed = new Set();
+  /** The first lines of the rows' pages, for the feed: read once per load. */
+  let excerpts = null;
+  /** Ends whatever the view on screen keeps alive (discussions of a feed). */
+  let bodyCleanup = null;
   let query = '';
   let searchOpen = false;
   let schemaRequest = 0;
@@ -140,6 +175,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       db.properties = result.properties;
       db.views = result.views;
       db.color = result.color;
+      if (result.related) db.related = mergeRelated(db.related, result.related);
+      // The properties are new objects: they learn again what they link to.
+      bindSchema(db.properties, db.related ?? {});
       // A changed property can drop values (a deleted option, another type).
       // Rows that are being saved right now keep what the user just entered.
       let rowsChanged = false;
@@ -316,6 +354,20 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           onSelect: () => onPick(type),
         })),
         { separator: true },
+        { heading: t('From another database') },
+        {
+          label: t('Relation'),
+          icon: 'relation',
+          description: t('Link rows to pages of another database'),
+          onSelect: () => onPick('relation'),
+        },
+        {
+          label: t('Rollup'),
+          icon: 'rollup',
+          description: t('Show or sum up a property of the linked pages'),
+          onSelect: () => onPick('rollup'),
+        },
+        { separator: true },
         { heading: 'Calculated' },
         ...PRESETS.map((preset) => ({
           label: preset.label,
@@ -324,6 +376,39 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           onSelect: () => onPreset(preset),
         })),
       ],
+    });
+  }
+
+  /** Every database the person can open, this one first. */
+  function databases() {
+    const all = [...store.pages.values()].filter((page) => page.kind === 'database');
+    return all.sort((a, b) => (b.id === databaseId) - (a.id === databaseId) || (a.title || '').localeCompare(b.title || ''));
+  }
+
+  /** Which database a new relation links to. */
+  function chooseDatabase(anchor, onPick) {
+    openMenu({
+      anchor,
+      placement: 'bottom-end',
+      items: [
+        { heading: t('Link to which database?') },
+        ...databases().map((page) => ({
+          label: page.title || t('Untitled'),
+          ...(page.icon ? { emoji: page.icon } : { icon: 'database' }),
+          hint: page.id === databaseId ? t('This database') : null,
+          onSelect: () => onPick(page),
+        })),
+      ],
+    });
+  }
+
+  /** Change what a rollup shows. */
+  function editRollup(prop, anchor) {
+    if (!db.can_edit) return;
+    openRollupEditor(property(prop.id) ?? prop, anchor, {
+      properties: () => db.properties,
+      onProperty: saveProperty,
+      placement: 'bottom-start',
     });
   }
 
@@ -357,8 +442,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
   }
 
   /** Add a property at the end, or next to another one (`beside`, `side`). */
-  function addProperty(anchor, { beside = null, side = 'right' } = {}) {
+  function addProperty(anchor, { beside = null, side = 'right', onAdded = null } = {}) {
     const place = (prop) => {
+      onAdded?.(prop);
       if (beside) {
         const view = currentView();
         const order = orderedProperties(view).map((item) => item.id);
@@ -371,6 +457,37 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     chooseType(
       anchor,
       (type) => {
+        if (type === 'relation') {
+          chooseDatabase(anchor, (target) => {
+            const prop = {
+              id: newId('p'),
+              name: freeName(target.title || t('Relation')),
+              type: 'relation',
+              database_id: target.id,
+            };
+            const cell = place(prop);
+            if (cell) propertyMenu(prop, cell, { rename: true });
+          });
+          return;
+        }
+        if (type === 'rollup') {
+          const relation = db.properties.find((prop) => prop.type === 'relation');
+          if (!relation) {
+            toast(t('Add a relation first: a rollup shows something about the pages it links to'));
+            return;
+          }
+          const prop = {
+            id: newId('p'),
+            name: freeName(t('Rollup')),
+            type: 'rollup',
+            relation: relation.id,
+            target: 'title',
+            aggregate: 'show',
+          };
+          const cell = place(prop);
+          editRollup(prop, cell ?? anchor);
+          return;
+        }
         const prop = newProperty(type);
         const cell = place(prop);
         if (cell) propertyMenu(prop, cell, { rename: true });
@@ -477,6 +594,14 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         name,
       ),
       prop.type === 'formula' ? row('Edit formula', 'formula', () => editFormula(prop, anchor)) : null,
+      prop.type === 'rollup' ? row(t('Edit rollup'), 'rollup', () => editRollup(prop, anchor)) : null,
+      prop.type === 'relation' && relatedDatabase(latest())
+        ? row(
+            t('Open “{name}”', { name: relatedDatabase(latest()).title || t('Untitled') }),
+            'external',
+            () => openPage(latest().database_id),
+          )
+        : null,
       hasOptions(prop) || prop.type === 'number'
         ? row(
             'Edit property',
@@ -485,7 +610,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
             { keep: true, more: true },
           )
         : null,
-      isTitle || prop.type === 'formula'
+      isTitle || !ADDABLE_TYPES.includes(prop.type)
         ? null
         : row(
             'Change type',
@@ -684,10 +809,11 @@ export function mountDatabase({ container, databaseId, inline = false }) {
   }
 
   function addView(anchor) {
-    const create = (type) => {
+    const create = (type, name) => {
       const groupable = db.properties.find((prop) => GROUPABLE.has(prop.type));
-      const view = { id: newId('v'), name: type === 'board' ? 'Board' : 'Table', type };
+      const view = { id: newId('v'), name, type };
       if (type === 'board') view.groupBy = groupable?.id ?? null;
+      if (type === 'form') view.form = defaultForm(db.properties);
       db.views = [...db.views, view];
       selectView(view.id);
       pushViews();
@@ -695,11 +821,22 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     openMenu({
       anchor,
       items: [
-        { heading: 'New view' },
-        { label: 'Table', icon: 'table', onSelect: () => create('table') },
-        { label: 'Board', icon: 'kanban', description: 'Cards in columns, grouped by a property', onSelect: () => create('board') },
+        { heading: t('New view') },
+        ...VIEW_KINDS.map(([type, name, description]) => ({
+          label: t(name),
+          icon: VIEW_ICONS[type],
+          description: t(description),
+          onSelect: () => create(type, t(name)),
+        })),
       ],
     });
+  }
+
+  /** The address that shows a form by itself, for the people who fill it in. */
+  async function copyFormLink(view) {
+    const link = `${location.origin}${pagePath(databaseId)}?form=${view.id}`;
+    if (await copyText(link)) toast(t('Link to the form copied'), { type: 'success', duration: 2500 });
+    else toast(link, { duration: 10000 });
   }
 
   function viewMenu(view, anchor) {
@@ -718,19 +855,55 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         {
           label: 'Layout',
           icon: VIEW_ICONS[view.type],
-          submenu: [
-            ['table', 'Table'],
-            ['board', 'Board'],
-          ].map(([type, label]) => ({
-            label,
+          submenu: VIEW_KINDS.map(([type, label]) => ({
+            label: t(label),
             icon: VIEW_ICONS[type],
             checked: view.type === type,
             onSelect: () => {
               const groupable = db.properties.find((prop) => GROUPABLE.has(prop.type));
-              changeView({ type, groupBy: view.groupBy ?? groupable?.id ?? null }, { full: true });
+              changeView(
+                {
+                  type,
+                  groupBy: view.groupBy ?? groupable?.id ?? null,
+                  ...(type === 'form' && !view.form ? { form: defaultForm(db.properties) } : {}),
+                },
+                { full: true },
+              );
             },
           })),
         },
+        view.type === 'gallery'
+          ? {
+              label: t('Card preview'),
+              icon: 'image',
+              submenu: [
+                ['cover', t('Page cover')],
+                ['none', t('None')],
+              ].map(([preview, label]) => ({
+                label,
+                checked: (view.preview ?? 'cover') === preview,
+                onSelect: () => changeView({ preview }),
+              })),
+            }
+          : null,
+        view.type === 'gallery'
+          ? {
+              label: t('Card size'),
+              icon: 'maximize',
+              submenu: [
+                ['small', t('Small')],
+                ['medium', t('Medium')],
+                ['large', t('Large')],
+              ].map(([size, label]) => ({
+                label,
+                checked: (view.size ?? 'medium') === size,
+                onSelect: () => changeView({ size }),
+              })),
+            }
+          : null,
+        view.type === 'form'
+          ? { label: t('Copy the link to the form'), icon: 'link', onSelect: () => copyFormLink(view) }
+          : null,
         view.type === 'board'
           ? {
               label: 'Group by',
@@ -745,7 +918,15 @@ export function mountDatabase({ container, databaseId, inline = false }) {
                 })),
             }
           : null,
-        {
+        view.type === 'form'
+          ? null
+          : {
+              label: t('Conditional color'),
+              icon: 'paint',
+              hint: (view.colors ?? []).length ? String(view.colors.length) : null,
+              onSelect: () => openColors(toolbar.querySelector('[data-control="colors"]') ?? anchor),
+            },
+        view.type === 'form' ? null : {
           label: 'Properties',
           icon: 'eye',
           submenu: db.properties
@@ -925,6 +1106,109 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     });
   }
 
+  /**
+   * Conditional colours of a view, as in Notion: rows that meet a condition
+   * are shown in a colour, the whole row or only the cell the rule is about.
+   * The first rule a row meets wins.
+   */
+  function openColors(anchor) {
+    if (!anchor) return;
+    rulesPopover(anchor, {
+      title: t('Conditional color'),
+      emptyText: t('No color settings. Add one to color the rows that meet a condition.'),
+      addLabel: t('New color setting'),
+      add: (prop) => {
+        const [op] = filterOps(prop)[0];
+        const used = new Set((currentView().colors ?? []).map((rule) => rule.color));
+        const color = COLORS.slice(1).find((item) => !used.has(item)) ?? 'yellow';
+        changeView({
+          colors: [...(currentView().colors ?? []), { property: prop.id, op, value: null, color, scope: 'row' }],
+        });
+      },
+      rows: (draw) =>
+        (currentView().colors ?? []).map((rule, index) => {
+          const prop = property(rule.property);
+          if (!prop) return null;
+          const update = (changes, redraw = true) => {
+            const next = [...currentView().colors];
+            next[index] = { ...next[index], ...changes };
+            changeView({ colors: next });
+            if (redraw) draw();
+          };
+          const swatch = h(
+            'button',
+            {
+              class: 'db-color-pick',
+              type: 'button',
+              title: t('Color'),
+              'aria-label': t('Color'),
+              onclick: () =>
+                openMenu({
+                  anchor: swatch,
+                  items: COLORS.slice(1).map((color) => ({
+                    label: t(color[0].toUpperCase() + color.slice(1)),
+                    swatch: color,
+                    checked: rule.color === color,
+                    onSelect: () => update({ color }),
+                  })),
+                }),
+            },
+            h('span', { class: 'db-swatch', dataset: { color: rule.color } }),
+          );
+          return h(
+            'div',
+            { class: 'db-rule db-color-rule' },
+            choice(db.properties.map((item) => [item.id, item.name]), prop.id, (id) => {
+              const [op] = filterOps(property(id))[0];
+              update({ property: id, op, value: null });
+            }, t('Property')),
+            choice(filterOps(prop).map(([op, label]) => [op, label]), rule.op, (op) => update({ op }), t('Condition')),
+            filterValue(prop, rule, update),
+            swatch,
+            choice(
+              [
+                ['row', t('Whole row')],
+                ['cell', t('Only the cell')],
+              ],
+              rule.scope ?? 'row',
+              (scope) => update({ scope }),
+              t('What is colored'),
+            ),
+            h(
+              'button',
+              {
+                class: 'icon-button',
+                type: 'button',
+                'aria-label': t('Remove color setting'),
+                title: t('Remove color setting'),
+                onclick: () => {
+                  changeView({ colors: currentView().colors.filter((_, i) => i !== index) });
+                  draw();
+                },
+              },
+              icon('x', 14),
+            ),
+          );
+        }),
+    });
+  }
+
+  /** The colours the rules of a view give a row: { row, cells: { property id: colour } }. */
+  function tintOf(row, view) {
+    const result = { row: null, cells: {} };
+    for (const rule of view.colors ?? []) {
+      const prop = property(rule.property);
+      if (!prop) continue;
+      // A rule that still waits for its value colours nothing.
+      const needsValue = filterOps(prop).find(([op]) => op === rule.op)?.[2];
+      if (needsValue && (rule.value === null || rule.value === undefined || rule.value === '')) continue;
+      if (!matchesFilter(row, prop, rule)) continue;
+      if (rule.scope === 'cell') result.cells[prop.id] ??= rule.color;
+      else result.row ??= rule.color;
+    }
+    return result;
+  }
+
   /** How many properties this view does not show. */
   function hiddenCount(view) {
     const hidden = new Set(view.hidden ?? []);
@@ -941,6 +1225,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     const draw = () => {
       const view = currentView();
       const board = view.type === 'board';
+      const heading =
+        { board: t('Shown on the cards'), gallery: t('Shown on the cards'), feed: t('Shown in the feed') }[view.type] ??
+        t('Shown in this table');
       const hidden = new Set(view.hidden ?? []);
       // The name is always shown; a board shows what it is grouped by as its columns.
       const listed = orderedProperties(view).filter((prop) => prop.type !== 'title' && !(board && prop.id === view.groupBy));
@@ -953,7 +1240,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         h(
           'div',
           { class: 'db-props-head' },
-          h('span', { class: 'db-rules-title' }, board ? 'Shown on the cards' : 'Shown in this table'),
+          h('span', { class: 'db-rules-title' }, heading),
           h(
             'span',
             { class: 'db-props-all' },
@@ -1093,6 +1380,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
 
   function renderToolbar() {
     const view = currentView();
+    toolbar.hidden = isFormOnly();
+    // A form has no rows to filter, sort or search.
+    const listing = view.type !== 'form';
     const tabs = db.views.map((item) => {
       const active = item.id === view.id;
       const tab = h(
@@ -1172,9 +1462,12 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       h(
         'div',
         { class: 'db-controls' },
-        control('filter', 'Filter', 'filter', (view.filter ?? []).length, openFilters),
-        control('sort', 'Sort', 'sort', (view.sort ?? []).length, openSorts),
-        db.can_edit
+        listing ? control('filter', 'Filter', 'filter', (view.filter ?? []).length, openFilters) : null,
+        listing ? control('sort', 'Sort', 'sort', (view.sort ?? []).length, openSorts) : null,
+        listing && db.can_edit
+          ? control('colors', t('Conditional color'), 'paint', (view.colors ?? []).length, openColors)
+          : null,
+        listing && db.can_edit
           ? control(
               'properties',
               view.type === 'board' ? 'Properties shown on the cards' : 'Properties shown in this view',
@@ -1184,14 +1477,16 @@ export function mountDatabase({ container, databaseId, inline = false }) {
               `${hiddenCount(view)} hidden`,
             )
           : null,
-        control('search', 'Search', 'search', 0, () => {
-          searchOpen = true;
-          search.hidden = false;
-          search.focus();
-        }),
-        search,
+        listing
+          ? control('search', 'Search', 'search', 0, () => {
+              searchOpen = true;
+              search.hidden = false;
+              search.focus();
+            })
+          : null,
+        listing ? search : null,
         db.can_edit ? control('view', 'View options', 'more', 0, (button) => viewMenu(view, button)) : null,
-        db.can_edit
+        listing && db.can_edit
           ? h(
               'button',
               { class: 'button button-primary button-small db-new', type: 'button', onclick: () => addRow() },
@@ -1223,9 +1518,38 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     }
   }
 
+  /** The form a link asked for, when this page shows nothing else. */
+  function isFormOnly() {
+    const view = formOnly ? db?.views.find((item) => item.id === formOnly && item.type === 'form') : null;
+    return Boolean(view);
+  }
+
+  /** A form changed in its builder: stored without drawing it again. */
+  function saveForm(view, form) {
+    view.form = form;
+    pushViews();
+  }
+
+  /** Rows as they are on the server now, without touching what is on screen. */
+  async function refetchRows() {
+    try {
+      const result = await api.get(url);
+      if (destroyed) return;
+      db.rows = result.rows;
+      db.related = mergeRelated(db.related, result.related ?? {});
+      excerpts = null;
+    } catch {
+      // The next load shows them.
+    }
+  }
+
   function renderBody() {
     const view = currentView();
-    bindSchema(db.properties);
+    db.related ??= {};
+    bindSchema(db.properties, db.related);
+    bodyCleanup?.();
+    bodyCleanup = null;
+    root.classList.toggle('is-form-only', isFormOnly());
     const scroller = body.querySelector('.db-scroll');
     const scroll = scroller ? [scroller.scrollLeft, scroller.scrollTop] : null;
     const editing = editTitleOf;
@@ -1249,14 +1573,47 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       propertyMenu,
       addProperty,
       editFormula,
+      editRollup,
+      tint: (row) => tintOf(row, view),
       // A row opens beside the database, as in Notion; Ctrl+click and the
       // middle button open it in a new tab.
       openRow: (row, event) => (wantsNewTab(event) ? openPage(row.id, event) : openPeek(row.id)),
       rowMenu,
       peekedId: peekedPageId(),
+      excerpts: () => {
+        excerpts ??= api.get(`${url}/excerpts`).then(
+          (result) => result.excerpts,
+          () => ({}),
+        );
+        return excerpts;
+      },
+      // Forms.
+      formOnly: isFormOnly(),
+      filling: isFormOnly() || previewed.has(view.id),
+      setFilling: (on) => {
+        if (on) previewed.add(view.id);
+        else previewed.delete(view.id);
+        renderBody();
+      },
+      saveForm: (form) => saveForm(view, form),
+      copyFormLink: () => copyFormLink(view),
+      afterSubmit: refetchRows,
+      redraw: renderBody,
     };
-    table = view.type === 'board' ? null : renderTable(context);
-    replace(body, table ? table.el : renderBoard(context));
+    table = null;
+    let drawn;
+    if (view.type === 'board') drawn = renderBoard(context);
+    else if (view.type === 'gallery') drawn = renderGallery(context);
+    else if (view.type === 'feed') {
+      const feed = renderFeed(context);
+      bodyCleanup = feed.destroy;
+      drawn = feed.el;
+    } else if (view.type === 'form') drawn = renderForm(context);
+    else {
+      table = renderTable(context);
+      drawn = table.el;
+    }
+    replace(body, drawn);
     const next = body.querySelector('.db-scroll');
     if (next && scroll) {
       [next.scrollLeft, next.scrollTop] = scroll;
@@ -1276,6 +1633,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       const result = await api.get(url);
       if (destroyed) return;
       db = result;
+      excerpts = null;
+      // A link to a form opens that form.
+      if (isFormOnly()) viewId = formOnly;
       render();
     } catch (error) {
       if (destroyed) return;
@@ -1308,6 +1668,17 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       // What was written or deleted in the panel shows up when it closes.
       if (closed) reload();
     }),
+    // A comment was written on a row's page: its count follows.
+    on('row-comments', ({ databaseId: changed, rowId, count }) => {
+      const row = changed === databaseId && db && !destroyed ? db.rows.find((item) => item.id === rowId) : null;
+      if (!row || row.comments === count) return;
+      row.comments = count;
+      if (currentView().type === 'table') refreshRows([rowId]);
+    }),
+    // Dates and numbers are written another way now.
+    on('prefs', () => {
+      if (db && !destroyed) render();
+    }),
   ];
   return {
     reload: load,
@@ -1316,6 +1687,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       saveTitle.flush();
       reload.cancel();
       for (const unsubscribe of subscriptions) unsubscribe();
+      bodyCleanup?.();
       destroyed = true;
     },
   };

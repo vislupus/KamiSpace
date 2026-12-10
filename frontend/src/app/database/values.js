@@ -1,15 +1,17 @@
 // Property types of a database: how a value is shown, edited, compared,
 // filtered and summed up. Shared by the table, the board and the property
 // list at the top of a row's page.
+import { api } from '../../lib/api.js';
 import { addDays, formatDateTime, now, parseTime } from '../../lib/bgcalendar.js';
 import { createMonthPicker, dateInput, timeInput } from '../../lib/datepicker.js';
-import { h } from '../../lib/dom.js';
+import { h, replace } from '../../lib/dom.js';
 import { decimalMark, formatNumber, parseNumber } from '../../lib/format.js';
 import { FormulaError, dateValue, evaluate, isDate, sameName, toText } from '../../lib/formula.js';
+import { t } from '../../lib/i18n.js';
 import { icon } from '../../lib/icons.js';
-import { openMenu } from '../../lib/menu.js';
 import { openPopover } from '../../lib/popover.js';
 import { initials } from '../../lib/util.js';
+import { navigate, pagePath } from '../router.js';
 import { store, userName } from '../store.js';
 
 export const TYPES = {
@@ -24,9 +26,28 @@ export const TYPES = {
   checkbox: { label: 'Checkbox', icon: 'checkbox' },
   url: { label: 'URL', icon: 'link' },
   formula: { label: 'Formula', icon: 'formula' },
+  relation: { label: 'Relation', icon: 'relation' },
+  rollup: { label: 'Rollup', icon: 'rollup' },
 };
+/** Types whose values are worked out from other values and never typed in. */
+export const COMPUTED_TYPES = new Set(['formula', 'rollup']);
+/** Types set up in a way of their own: a formula is written, a relation needs its database. */
+const SPECIAL_TYPES = new Set(['title', 'formula', 'relation', 'rollup']);
 /** Types offered when adding a property (a database has exactly one title). */
-export const ADDABLE_TYPES = Object.keys(TYPES).filter((type) => type !== 'title' && type !== 'formula');
+export const ADDABLE_TYPES = Object.keys(TYPES).filter((type) => !SPECIAL_TYPES.has(type));
+/** What a rollup can tell about the related rows. */
+export const ROLLUPS = [
+  ['show', 'Show the values'],
+  ['count', 'Count the pages'],
+  ['values', 'Count values'],
+  ['unique', 'Count unique values'],
+  ['sum', 'Sum'],
+  ['average', 'Average'],
+  ['min', 'Min'],
+  ['max', 'Max'],
+  ['checked', 'Checked'],
+  ['percent_checked', 'Percent checked'],
+];
 export const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 export const NUMBER_FORMATS = [
   ['number', 'Number'],
@@ -62,7 +83,8 @@ export function isEmpty(value) {
     value === undefined ||
     value === '' ||
     (Array.isArray(value) && !value.length) ||
-    value instanceof FormulaFailure
+    value instanceof FormulaFailure ||
+    (value instanceof RollupList && !value.values.length)
   );
 }
 
@@ -75,10 +97,97 @@ export const formatDate = formatDateTime;
 /** Property → all properties of its database: a formula reads the others by name. */
 const schemas = new WeakMap();
 
-/** Tell the formulas of a database which properties it has. Cheap; call it whenever they change. */
-export function bindSchema(properties) {
-  for (const prop of properties) schemas.set(prop, properties);
+/** Property → what the relations of its database point at (see `related` of a database). */
+const links = new WeakMap();
+
+/**
+ * Tell the formulas of a database which properties it has, and its relations
+ * and rollups what is on the other side (`related`: database id → its name,
+ * properties and the linked rows). Cheap; call it whenever they change.
+ */
+export function bindSchema(properties, related) {
+  for (const prop of properties) {
+    schemas.set(prop, properties);
+    if (related !== undefined) links.set(prop, related);
+  }
+  // A rollup may read a formula of the other database.
+  for (const entry of Object.values(related ?? {})) {
+    for (const prop of entry.properties ?? []) schemas.set(prop, entry.properties);
+  }
   return properties;
+}
+
+// -- relations and rollups --------------------------------------------------------
+
+/** The database a relation points at, as far as it is known here, or null. */
+export function relatedDatabase(prop) {
+  return links.get(prop)?.[prop.database_id] ?? null;
+}
+
+/** The rows a relation of `row` links to (those the person may see). */
+function relatedRows(row, relation) {
+  const target = relatedDatabase(relation);
+  if (!target) return [];
+  const rows = [];
+  for (const id of row.props?.[relation.id] ?? []) {
+    const found = target.rows?.[id];
+    if (!found) continue;
+    found.id = id;
+    rows.push(found);
+  }
+  return rows;
+}
+
+/** Several values of a property of another database, shown side by side. */
+export class RollupList {
+  constructor(prop, values) {
+    this.prop = prop;
+    this.values = values;
+  }
+}
+
+function rollupValue(row, prop) {
+  const properties = schemas.get(prop) ?? [];
+  const relation = properties.find((item) => item.id === prop.relation && item.type === 'relation');
+  const target = relation ? relatedDatabase(relation) : null;
+  if (!target) return null;
+  const rows = relatedRows(row, relation);
+  const aggregate = prop.aggregate ?? 'show';
+  if (aggregate === 'count') return rows.length;
+  const of =
+    target.properties.find((item) => item.id === prop.target) ?? target.properties.find((item) => item.type === 'title');
+  // What the other side links to is not known here: no rollup of a rollup.
+  if (!of || of.type === 'rollup' || of.type === 'relation') return null;
+  if (aggregate === 'checked' || aggregate === 'percent_checked') {
+    const checked = rows.filter((item) => valueOf(item, of) === true).length;
+    if (aggregate === 'checked') return checked;
+    return rows.length ? Math.round((checked / rows.length) * 100) : null;
+  }
+  const values = rows.map((item) => valueOf(item, of)).filter((value) => !isEmpty(value));
+  if (aggregate === 'show') return new RollupList(of, values);
+  if (aggregate === 'values') return values.length;
+  if (aggregate === 'unique') return new Set(values.map((value) => JSON.stringify(value))).size;
+  if ((aggregate === 'min' || aggregate === 'max') && values.length && values.every((value) => value?.start)) {
+    // The earliest or the latest date.
+    const sorted = [...values].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    return new RollupList(of, [aggregate === 'min' ? sorted[0] : sorted.at(-1)]);
+  }
+  const numbers = values.filter((value) => typeof value === 'number' && Number.isFinite(value));
+  if (!numbers.length) return null;
+  const sum = numbers.reduce((total, value) => total + value, 0);
+  if (aggregate === 'sum') return Math.round(sum * 1e6) / 1e6;
+  if (aggregate === 'average') return Math.round((sum / numbers.length) * 100) / 100;
+  return aggregate === 'min' ? Math.min(...numbers) : Math.max(...numbers);
+}
+
+function relationChip(id, row, { link = false } = {}) {
+  const content = [
+    h('span', { class: 'db-relation-icon', 'aria-hidden': 'true' }, row.icon || icon('file-text', 13)),
+    h('span', { class: 'db-relation-title' }, row.title || t('Untitled')),
+  ];
+  return link
+    ? h('a', { class: 'db-relation', href: pagePath(id), dataset: { link: '' } }, content)
+    : h('span', { class: 'db-relation' }, content);
 }
 
 /** A stored value the way a formula sees it. */
@@ -96,6 +205,12 @@ function formulaInput(row, prop) {
       return (value ?? []).map((id) => userName(id)).filter(Boolean);
     case 'date':
       return value?.start ? dateValue(value.start, value.end) : null;
+    case 'relation':
+      return relatedRows(row, prop).map((item) => item.title || t('Untitled'));
+    case 'rollup': {
+      const rolled = rollupValue(row, prop);
+      return rolled instanceof RollupList ? rolled.values.map((item) => textOf(rolled.prop, item)) : rolled;
+    }
     default:
       return value === '' ? null : value;
   }
@@ -138,6 +253,7 @@ function formulaValue(row, prop, trail = []) {
 /** The value of a property for a row (the title lives on the row itself). */
 export function valueOf(row, prop) {
   if (prop.type === 'formula') return formulaValue(row, prop);
+  if (prop.type === 'rollup') return rollupValue(row, prop);
   return prop.type === 'title' ? row.title : (row.props?.[prop.id] ?? null);
 }
 
@@ -212,9 +328,23 @@ export function personChip(userId) {
   );
 }
 
-/** DOM for a value, or null when there is nothing to show. */
-export function renderValue(prop, value) {
+function renderRollup(prop, value, options) {
+  if (isEmpty(value)) return null;
+  if (value instanceof RollupList) {
+    const items = value.values.map((item) => renderValue(value.prop, item, options)).filter(Boolean);
+    return items.length ? h('span', { class: 'db-pills db-rollup' }, items) : null;
+  }
+  const format = prop.aggregate === 'percent_checked' ? 'percent' : 'number';
+  return renderValue({ ...prop, type: 'number', format }, value);
+}
+
+/**
+ * DOM for a value, or null when there is nothing to show.
+ * `links`: related pages are links (where a click does not edit the value).
+ */
+export function renderValue(prop, value, options = {}) {
   if (prop.type === 'formula') return renderFormula(prop, value);
+  if (prop.type === 'rollup') return renderRollup(prop, value, options);
   if (isEmpty(value) && prop.type !== 'checkbox') return null;
   switch (prop.type) {
     case 'title':
@@ -250,6 +380,11 @@ export function renderValue(prop, value) {
       );
     case 'person':
       return h('span', { class: 'db-pills' }, value.map((id) => personChip(id)));
+    case 'relation': {
+      const rows = relatedDatabase(prop)?.rows ?? {};
+      const chips = value.filter((id) => rows[id]).map((id) => relationChip(id, rows[id], options));
+      return chips.length ? h('span', { class: 'db-pills' }, chips) : null;
+    }
     case 'checkbox':
       return h('input', {
         type: 'checkbox',
@@ -589,6 +724,66 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
           )
         : section('Options', current.options)),
       ...(current.options.length ? [] : [h('div', { class: 'db-option-hint' }, 'No options yet. Add one with +.')]),
+    );
+  }
+  draw();
+  return openPopover({ anchor, placement, offset: 4, className: 'menu-popover', content: body, restoreFocus: false });
+}
+
+/**
+ * What a rollup shows: through which relation, which property of the other
+ * database, and what is done with its values. `properties()` gives the
+ * properties of this database as they are now.
+ */
+export function openRollupEditor(prop, anchor, { properties, onProperty, placement = 'right-start' }) {
+  let current = { ...prop };
+  const body = h('div', { class: 'db-rollup-edit' });
+  const save = (changes) => {
+    current = { ...current, ...changes };
+    onProperty({ ...current });
+    draw();
+  };
+  const field = (label, name, options, value, onChange) => {
+    const select = h(
+      'select',
+      { class: 'select', 'aria-label': label, dataset: { rollup: name }, disabled: !options.length },
+      options.map(([key, text]) => h('option', { value: key, selected: key === value }, text)),
+    );
+    select.addEventListener('change', () => onChange(select.value));
+    return h('label', { class: 'db-rollup-field' }, h('span', null, label), select);
+  };
+  function draw() {
+    const relations = properties().filter((item) => item.type === 'relation');
+    const relation = relations.find((item) => item.id === current.relation) ?? null;
+    const target = relation ? relatedDatabase(relation) : null;
+    const readable = (target?.properties ?? []).filter((item) => item.type !== 'rollup' && item.type !== 'relation');
+    replace(
+      body,
+      h('div', { class: 'menu-heading' }, t('Rollup')),
+      field(
+        t('Relation'),
+        'relation',
+        relations.map((item) => [item.id, item.name]),
+        current.relation,
+        (id) => save({ relation: id, target: 'title' }),
+      ),
+      field(
+        t('Property'),
+        'target',
+        readable.map((item) => [item.id, item.name]),
+        current.target ?? 'title',
+        (id) => save({ target: id }),
+      ),
+      field(
+        t('Calculate'),
+        'aggregate',
+        ROLLUPS.map(([key, label]) => [key, t(label)]),
+        current.aggregate ?? 'show',
+        (aggregate) => save({ aggregate }),
+      ),
+      relation && !target
+        ? h('div', { class: 'db-option-hint' }, t('The database of this relation is not available to you.'))
+        : null,
     );
   }
   draw();
@@ -939,6 +1134,115 @@ function editPeople(prop, value, anchor, onChange) {
   });
 }
 
+/** Choose the rows of the other database a relation links to. */
+function editRelation(prop, value, anchor, onChange) {
+  let chosen = [...(value ?? [])];
+  const related = links.get(prop) ?? {};
+  let rows = null;
+  let failed = false;
+  const search = h('input', {
+    class: 'db-option-search',
+    type: 'text',
+    placeholder: t('Search for a page…'),
+    'aria-label': t('Search for a page to link'),
+    autocomplete: 'off',
+  });
+  const list = h('div', { class: 'db-option-list', role: 'listbox' });
+  const toggle = (row) => {
+    chosen = chosen.includes(row.id) ? chosen.filter((id) => id !== row.id) : [...chosen, row.id];
+    // Known here from now on, so the cell can show it at once.
+    if (related[prop.database_id]) {
+      related[prop.database_id].rows[row.id] = { title: row.title, icon: row.icon, props: row.props };
+    }
+    onChange(chosen.length ? chosen : null);
+    render();
+    search.focus();
+  };
+  function render() {
+    if (failed) {
+      replace(list, h('div', { class: 'db-option-hint' }, t('The database of this relation is not available to you.')));
+      return;
+    }
+    if (!rows) {
+      replace(list, h('div', { class: 'db-option-hint' }, t('Loading…')));
+      return;
+    }
+    const query = search.value.trim().toLowerCase();
+    const matching = rows.filter((row) => !query || (row.title || '').toLowerCase().includes(query));
+    // What is linked already comes first.
+    const ordered = [
+      ...matching.filter((row) => chosen.includes(row.id)),
+      ...matching.filter((row) => !chosen.includes(row.id)),
+    ].slice(0, 200);
+    replace(
+      list,
+      h(
+        'div',
+        { class: 'db-option-hint' },
+        t('Link pages of “{name}”', { name: related[prop.database_id]?.title || t('Untitled') }),
+      ),
+      ordered.map((row) =>
+        h(
+          'div',
+          {
+            class: 'db-option',
+            role: 'option',
+            'aria-selected': chosen.includes(row.id) ? 'true' : 'false',
+            dataset: { row: row.id },
+            onclick: () => toggle(row),
+          },
+          relationChip(row.id, row),
+          chosen.includes(row.id) ? icon('check', 14) : null,
+          h(
+            'button',
+            {
+              class: 'db-option-more',
+              type: 'button',
+              title: t('Open'),
+              'aria-label': t('Open {name}', { name: row.title || t('Untitled') }),
+              onclick: (event) => {
+                event.stopPropagation();
+                popover.close();
+                navigate(pagePath(row.id));
+              },
+            },
+            icon('external', 13),
+          ),
+        ),
+      ),
+      ordered.length ? null : h('div', { class: 'db-option-hint' }, t('No pages found')),
+    );
+  }
+  search.addEventListener('input', render);
+  const popover = openPopover({
+    anchor,
+    placement: 'bottom-start',
+    offset: 2,
+    className: 'db-option-popover',
+    content: h('div', { class: 'db-option-editor' }, h('div', { class: 'db-option-chosen' }, search), list),
+    restoreFocus: false,
+  });
+  render();
+  search.focus();
+  if (!prop.database_id) {
+    failed = true;
+    render();
+    return;
+  }
+  api.get(`/api/databases/${prop.database_id}`).then(
+    (data) => {
+      related[prop.database_id] ??= { title: data.title, icon: data.icon, properties: data.properties, rows: {} };
+      rows = data.rows;
+      render();
+      popover.reposition();
+    },
+    () => {
+      failed = true;
+      render();
+    },
+  );
+}
+
 /**
  * Open the editor that fits the property.
  * onChange(value) stores the value; onProperty(prop) stores a changed
@@ -947,7 +1251,11 @@ function editPeople(prop, value, anchor, onChange) {
 export function editValue(prop, value, anchor, { onChange, onProperty, onTab = null }) {
   switch (prop.type) {
     case 'formula':
+    case 'rollup':
       // Calculated: there is nothing to type into the cell.
+      break;
+    case 'relation':
+      editRelation(prop, value, anchor, onChange);
       break;
     case 'checkbox':
       onChange(value === true ? null : true);
@@ -977,6 +1285,10 @@ function sortKey(prop, value) {
       if (typeof value === 'number') return value;
       if (typeof value === 'boolean') return value ? 1 : 0;
       return isDate(value) ? value.start : toText(value).toLowerCase();
+    case 'rollup':
+      return typeof value === 'number' ? value : textOf(prop, value).toLowerCase();
+    case 'relation':
+      return textOf(prop, value).toLowerCase() || null;
     case 'number':
       return Number(value);
     case 'select':
@@ -1015,6 +1327,14 @@ export function textOf(prop, value) {
   switch (prop.type) {
     case 'formula':
       return toText(value);
+    case 'rollup':
+      return value instanceof RollupList
+        ? value.values.map((item) => textOf(value.prop, item)).join(', ')
+        : String(value);
+    case 'relation': {
+      const rows = relatedDatabase(prop)?.rows ?? {};
+      return value.filter((id) => rows[id]).map((id) => rows[id].title || '').join(', ');
+    }
     case 'select':
     case 'status':
       return prop.options?.find((option) => option.id === value)?.name ?? '';
@@ -1035,6 +1355,7 @@ export function textOf(prop, value) {
 export function filterOps(prop) {
   switch (prop.type) {
     case 'formula':
+    case 'rollup':
       return [
         ['is', '=', true],
         ['is_not', '≠', true],
@@ -1105,7 +1426,8 @@ export function matchesFilter(row, prop, rule) {
   if (isEmpty(wanted)) return true;
   const list = Array.isArray(value) ? value.map(String) : isEmpty(value) ? [] : [String(value)];
   switch (prop.type) {
-    case 'formula': {
+    case 'formula':
+    case 'rollup': {
       if (isEmpty(value)) return rule.op === 'is_not';
       const target = typeof wanted === 'number' ? wanted : (parseNumber(wanted) ?? NaN);
       if (typeof value === 'number' && Number.isFinite(target)) {
@@ -1114,7 +1436,7 @@ export function matchesFilter(row, prop, rule) {
         if (rule.op === 'is') return value === target;
         if (rule.op === 'is_not') return value !== target;
       }
-      const text = toText(value).toLowerCase();
+      const text = (prop.type === 'rollup' ? textOf(prop, value) : toText(value)).toLowerCase();
       const needle = String(wanted).toLowerCase();
       if (rule.op === 'gt') return text > needle;
       if (rule.op === 'lt') return text < needle;

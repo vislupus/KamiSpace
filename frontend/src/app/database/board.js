@@ -58,7 +58,11 @@ export function renderBoard(ctx) {
           draggable: editable,
           tabIndex: 0,
           role: 'link',
-          dataset: { row: row.id, ...(row.color ? { color: row.color } : {}) },
+          dataset: {
+            row: row.id,
+            ...(row.color ? { color: row.color } : {}),
+            ...(ctx.tint(row).row ? { tint: ctx.tint(row).row } : {}),
+          },
         },
         title,
         cardProperties.map((prop) => {

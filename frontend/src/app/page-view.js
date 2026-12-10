@@ -21,7 +21,16 @@ import {
 import { mountComments } from './comments.js';
 import { attachCrumbMenu, closeCrumbMenu } from './crumb-menu.js';
 import { mountDatabase } from './database/index.js';
-import { ADDABLE_TYPES, TYPES, bindSchema, editValue, newId, renderValue, valueOf } from './database/values.js';
+import {
+  ADDABLE_TYPES,
+  COMPUTED_TYPES,
+  TYPES,
+  bindSchema,
+  editValue,
+  newId,
+  renderValue,
+  valueOf,
+} from './database/values.js';
 import { openEmojiPicker } from '../lib/emoji-picker.js';
 import { downloadText, importMarkdown } from './import.js';
 import { splitTitlePaste } from '../editor/markdown-paste.js';
@@ -403,14 +412,16 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     if (!row) return;
     const rowUrl = `/api/databases/${row.database_id}`;
     // Formulas read the other values of the row, the name included.
-    bindSchema(row.properties);
+    // Relations and rollups show what is on the other side.
+    row.related ??= {};
+    bindSchema(row.properties, row.related);
     const record = { id: page.id, title: title.value, props: row.props };
     replace(
       rowProps,
       properties.map((prop) => {
         const value = valueOf(record, prop);
-        const shown = renderValue(prop, value);
-        const canChange = editable && prop.type !== 'formula';
+        const canChange = editable && !COMPUTED_TYPES.has(prop.type);
+        const shown = renderValue(prop, value, { links: !canChange });
         const cell = h(
           'div',
           { class: `row-prop-value${canChange ? ' is-editable' : ''}`, dataset: { prop: prop.id }, role: canChange ? 'button' : null },

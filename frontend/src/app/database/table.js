@@ -1,8 +1,9 @@
 // Table view of a database: one row per page, one column per property.
 import { h } from '../../lib/dom.js';
+import { t } from '../../lib/i18n.js';
 import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
-import { CALCULATIONS, TYPES, calculate, editValue, renderValue, valueOf } from './values.js';
+import { CALCULATIONS, COMPUTED_TYPES, TYPES, calculate, editValue, renderValue, valueOf } from './values.js';
 
 const MIN_WIDTH = 80;
 const ADD_COLUMN = 44;
@@ -141,6 +142,10 @@ export function renderTable(ctx) {
       if (canEdit) ctx.editFormula(prop, cell);
       return;
     }
+    if (prop.type === 'rollup') {
+      if (canEdit) ctx.editRollup(prop, cell);
+      return;
+    }
     const isTitle = prop.type === 'title';
     editValue(prop, valueOf(row, prop), cell, {
       onChange: (next) => ctx.updateRow(row, isTitle ? { title: next ?? '' } : { props: { [prop.id]: next } }),
@@ -167,7 +172,7 @@ export function renderTable(ctx) {
       if (!target) return;
       const next = properties[propIndex];
       // A checkbox is ticked with a click and a formula is calculated.
-      if (!target.can_edit || next.type === 'checkbox' || next.type === 'formula') continue;
+      if (!target.can_edit || next.type === 'checkbox' || COMPUTED_TYPES.has(next.type)) continue;
       edit(target.id, next.id);
       return;
     }
@@ -185,10 +190,12 @@ export function renderTable(ctx) {
 
   function renderLine(row) {
     const editable = canEdit && row.can_edit;
+    // Conditional colours of the view: the whole line, or single cells.
+    const tint = ctx.tint(row);
     const line = h('div', {
       class: `db-row${ctx.peekedId === row.id ? ' is-peeked' : ''}`,
       role: 'row',
-      dataset: { row: row.id, ...(row.color ? { color: row.color } : {}) },
+      dataset: { row: row.id, ...(row.color ? { color: row.color } : {}), ...(tint.row ? { tint: tint.row } : {}) },
     });
     // Right click: everything that can be done with the row.
     line.addEventListener('contextmenu', (event) => {
@@ -244,12 +251,22 @@ export function renderTable(ctx) {
         {
           class: `db-cell${isTitle ? ' db-cell-title' : ''}${editable ? ' is-editable' : ''}${wrapped.has(prop.id) ? ' is-wrapped' : ''}`,
           role: 'cell',
-          dataset: { prop: prop.id, type: prop.type },
+          dataset: { prop: prop.id, type: prop.type, ...(tint.cells[prop.id] ? { tint: tint.cells[prop.id] } : {}) },
         },
         isTitle && row.color ? h('span', { class: 'db-row-color', 'aria-hidden': 'true' }) : null,
         isTitle && row.icon ? h('span', { class: 'db-row-icon' }, row.icon) : null,
         isTitle && !row.icon && row.has_content ? h('span', { class: 'db-row-icon' }, icon('file-text', 14)) : null,
-        renderValue(prop, valueOf(row, prop)) ?? (isTitle ? h('span', { class: 'db-text db-untitled' }, 'Untitled') : null),
+        renderValue(prop, valueOf(row, prop), { links: !editable }) ??
+          (isTitle ? h('span', { class: 'db-text db-untitled' }, t('Untitled')) : null),
+        // Open comments on the row's page, as in Notion.
+        isTitle && row.comments
+          ? h(
+              'span',
+              { class: 'db-row-comments', title: t('Open comments') },
+              icon('comment', 12),
+              String(row.comments),
+            )
+          : null,
       );
       if (isTitle) {
         const open = h(

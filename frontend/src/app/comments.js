@@ -83,12 +83,20 @@ export function composer({ placeholder, value = '', onSubmit, onCancel = null, f
  * @param {HTMLElement} [options.slot]     where the discussion about the page is drawn
  * @param {(count: number) => void} [options.onCount] open comments changed
  * @param {() => Promise<void>} [options.beforeWrite] save the page first
+ * @param {boolean} [options.feed] the slot always shows every open discussion (a post in a feed)
  */
-export function mountComments({ pageId, getEditor = () => null, slot = null, onCount = null, beforeWrite = null }) {
+export function mountComments({
+  pageId,
+  getEditor = () => null,
+  slot = null,
+  onCount = null,
+  beforeWrite = null,
+  feed = false,
+}) {
   const base = `/api/pages/${pageId}/comments`;
   let threads = [];
   let canComment = false;
-  let composing = false;
+  let composing = feed;
   let destroyed = false;
   let openPopoverHandle = null;
   /** Redraws whatever popover is showing discussions. */
@@ -219,16 +227,18 @@ export function mountComments({ pageId, getEditor = () => null, slot = null, onC
       'div',
       { class: `comment-thread${thread.resolved ? ' is-resolved' : ''}`, dataset: { thread: thread.key } },
       quote && thread.kind === 'text'
-        ? h(
-            'button',
-            {
-              class: 'comment-quote',
-              type: 'button',
-              title: t('Show in the text'),
-              onclick: () => showPassage(thread.key),
-            },
-            thread.quote || t('(text)'),
-          )
+        ? getEditor()
+          ? h(
+              'button',
+              {
+                class: 'comment-quote',
+                type: 'button',
+                title: t('Show in the text'),
+                onclick: () => showPassage(thread.key),
+              },
+              thread.quote || t('(text)'),
+            )
+          : h('div', { class: 'comment-quote is-static' }, thread.quote || t('(text)'))
         : null,
       thread.comments.map(commentView),
       h(
@@ -246,18 +256,19 @@ export function mountComments({ pageId, getEditor = () => null, slot = null, onC
 
   function renderSlot() {
     if (!slot) return;
-    const pageThreads = openThreads().filter((thread) => thread.kind === 'page');
-    const visible = pageThreads.length > 0 || (composing && canComment);
+    const pageThreads = openThreads().filter((thread) => feed || thread.kind === 'page');
+    const visible = feed || pageThreads.length > 0 || (composing && canComment);
     slot.hidden = !visible;
     if (!visible) {
       replace(slot);
       return;
     }
     // One running discussion: a new comment continues the one that is open.
-    const current = pageThreads[pageThreads.length - 1] ?? null;
+    const current = pageThreads.filter((thread) => thread.kind === 'page').at(-1) ?? null;
     replace(
       slot,
       pageThreads.map((thread) => threadView(thread, { reply: false })),
+      feed && !pageThreads.length && !canComment ? h('div', { class: 'comments-empty' }, t('No comments yet.')) : null,
       canComment
         ? composer({
             placeholder: t('Add a comment…'),
