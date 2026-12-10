@@ -57,6 +57,33 @@ allow-list on the server (`app/services/databases.py`); people in a *Person*
 property must be existing accounts, links in a *URL* property must be safe
 addresses.
 
+A *relation* only holds ids of rows of the database it points at, checked on
+the server. When a database is shown, the linked rows' titles and values are
+sent only for rows the reader may open; a database the reader cannot open is
+left out altogether. Rollups are calculated from those values, so they never
+reveal more than the reader may see.
+
+A *form* lets somebody with view access add a row without being able to edit
+the database: the server accepts only the properties the form asks, checks
+each value like any other and requires the required questions. A form is
+not a way to hide the rows: whoever can answer it has view access to the
+database and can open it as well.
+
+### Comments
+
+Reading the comments of a page needs view access to it, writing one needs
+edit access; only its author can edit or delete a comment. Comment marks in a
+document carry only the id of their discussion.
+
+### Deleting accounts
+
+Deactivating an account closes it and keeps everything. Deleting it (an
+administrator, never for their own account or the last active administrator)
+takes a snapshot of the database first, removes the account's sessions,
+private pages and their files and the team workspaces it was alone in, hands
+workspaces it shared to another member, and keeps what it wrote elsewhere
+without an author. The deletion is recorded in the activity log.
+
 ## Stored content (XSS)
 
 - Documents are ProseMirror JSON, never HTML. On every save the server rebuilds

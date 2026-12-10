@@ -45,11 +45,11 @@ import {
 const VIEW_ICONS = { table: 'table', board: 'kanban', gallery: 'gallery', feed: 'feed', form: 'form' };
 /** The kinds of view, in the order they are offered: [type, name, what it is]. */
 const VIEW_KINDS = [
-  ['table', 'Table', 'Rows and columns'],
-  ['board', 'Board', 'Cards in columns, grouped by a property'],
-  ['gallery', 'Gallery', 'Cards with the cover of each page'],
-  ['feed', 'Feed', 'Pages one under another, with their comments'],
-  ['form', 'Form', 'Questions whose answers become rows'],
+  ['table', t('Table'), t('Rows and columns')],
+  ['board', t('Board'), t('Cards in columns, grouped by a property')],
+  ['gallery', t('Gallery'), t('Cards with the cover of each page')],
+  ['feed', t('Feed'), t('Pages one under another, with their comments')],
+  ['form', t('Form'), t('Questions whose answers become rows')],
 ];
 const GROUPABLE = new Set(['select', 'status', 'person']);
 
@@ -86,6 +86,17 @@ export function mountDatabase({ container, databaseId, inline = false }) {
   const viewKey = `kamispace-db-view-${databaseId}`;
   let db = null;
   let destroyed = false;
+  // Rows written from here since the page was opened. An answer of load()
+  // that was asked for before such a write may not know about it yet.
+  let writes = 0;
+  const written = async (request) => {
+    writes += 1;
+    try {
+      return await request;
+    } finally {
+      writes += 1;
+    }
+  };
   let viewId = storageGet(viewKey, null);
   // A link to a form (…?form=<view>) shows that form and nothing else.
   const formOnly = inline ? null : new URLSearchParams(location.search).get('form');
@@ -191,7 +202,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       if (changed || rowsChanged) render();
     } catch (error) {
       schemaRequest = 0;
-      toastError(error, 'Could not save the database');
+      toastError(error, t('Could not save the database'));
       load();
     }
   }
@@ -233,7 +244,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     rowSaves.set(row.id, (rowSaves.get(row.id) ?? 0) + 1);
     try {
       await schemaSaves;
-      const saved = await api.patch(`${url}/rows/${row.id}`, changes);
+      const saved = await written(api.patch(`${url}/rows/${row.id}`, changes));
       rowSaves.set(row.id, rowSaves.get(row.id) - 1);
       if (destroyed) return;
       // Only the last answer for a row is the truth; earlier ones are behind.
@@ -244,7 +255,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       if (differs) refreshRows([row.id]);
     } catch (error) {
       rowSaves.set(row.id, 0);
-      toastError(error, 'Could not save the change');
+      toastError(error, t('Could not save the change'));
       load();
     }
   }
@@ -267,12 +278,12 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     if (!db.can_edit) return null;
     try {
       await schemaSaves;
-      const row = await api.post(`${url}/rows`, {
+      const row = await written(api.post(`${url}/rows`, {
         title: '',
         props: { ...filterDefaults(currentView()), ...props },
         before_id: beforeId,
         after_id: afterId,
-      });
+      }));
       if (destroyed) return null;
       const anchor = beforeId ?? afterId;
       const index = db.rows.findIndex((item) => item.id === anchor);
@@ -287,21 +298,21 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       refreshRows();
       return row;
     } catch (error) {
-      toastError(error, 'Could not add a row');
+      toastError(error, t('Could not add a row'));
       return null;
     }
   }
 
   async function deleteRow(row) {
     try {
-      await api.delete(`/api/pages/${row.id}`);
+      await written(api.delete(`/api/pages/${row.id}`));
       if (destroyed) return;
       db.rows = db.rows.filter((item) => item.id !== row.id);
       refreshRows();
       removePage(row.id);
-      toast('Moved to the recycle bin', {
+      toast(t('Moved to the recycle bin'), {
         action: {
-          label: 'Undo',
+          label: t('Undo'),
           onClick: async () => {
             try {
               await api.post(`/api/trash/${row.id}/restore`);
@@ -314,7 +325,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         },
       });
     } catch (error) {
-      toastError(error, 'Could not delete the row');
+      toastError(error, t('Could not delete the row'));
     }
   }
 
@@ -332,9 +343,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     db.rows = rows;
     refreshRows();
     try {
-      await api.patch(`${url}/rows/${row.id}`, { before_id: beforeId, after_id: afterId });
+      await written(api.patch(`${url}/rows/${row.id}`, { before_id: beforeId, after_id: afterId }));
     } catch (error) {
-      toastError(error, 'Could not move the row');
+      toastError(error, t('Could not move the row'));
       load();
     }
   }
@@ -347,7 +358,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       anchor,
       placement,
       items: [
-        { heading: 'New property' },
+        { heading: t('New property') },
         ...ADDABLE_TYPES.map((type) => ({
           label: TYPES[type].label,
           icon: TYPES[type].icon,
@@ -368,7 +379,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           onSelect: () => onPick('rollup'),
         },
         { separator: true },
-        { heading: 'Calculated' },
+        { heading: t('Calculated') },
         ...PRESETS.map((preset) => ({
           label: preset.label,
           icon: preset.icon,
@@ -431,9 +442,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       prop.options =
         type === 'status'
           ? [
-              { id: newId('o'), name: 'Not started', color: 'gray', group: 'todo' },
-              { id: newId('o'), name: 'In progress', color: 'blue', group: 'in_progress' },
-              { id: newId('o'), name: 'Done', color: 'green', group: 'complete' },
+              { id: newId('o'), name: t('Not started'), color: 'gray', group: 'todo' },
+              { id: newId('o'), name: t('In progress'), color: 'blue', group: 'in_progress' },
+              { id: newId('o'), name: t('Done'), color: 'green', group: 'complete' },
             ]
           : [];
     }
@@ -533,7 +544,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       db = result;
       render();
     } catch (error) {
-      toastError(error, 'Could not duplicate the property');
+      toastError(error, t('Could not duplicate the property'));
     }
   }
 
@@ -542,7 +553,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     const view = currentView();
     const isTitle = prop.type === 'title';
     const latest = () => property(prop.id) ?? prop;
-    const name = h('input', { class: 'input', type: 'text', value: prop.name, 'aria-label': 'Property name', maxLength: 100 });
+    const name = h('input', { class: 'input', type: 'text', value: prop.name, 'aria-label': t('Property name'), maxLength: 100 });
     const commitName = () => {
       const next = name.value.trim();
       const current = property(prop.id);
@@ -593,7 +604,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         h('span', { class: 'db-property-type', title: TYPES[prop.type].label }, icon(TYPES[prop.type].icon, 16)),
         name,
       ),
-      prop.type === 'formula' ? row('Edit formula', 'formula', () => editFormula(prop, anchor)) : null,
+      prop.type === 'formula' ? row(t('Edit formula'), 'formula', () => editFormula(prop, anchor)) : null,
       prop.type === 'rollup' ? row(t('Edit rollup'), 'rollup', () => editRollup(prop, anchor)) : null,
       prop.type === 'relation' && relatedDatabase(latest())
         ? row(
@@ -604,7 +615,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         : null,
       hasOptions(prop) || prop.type === 'number'
         ? row(
-            'Edit property',
+            t('Edit property'),
             'sliders',
             (el) => openPropertyEditor(latest(), el, { onProperty: saveProperty }),
             { keep: true, more: true },
@@ -613,7 +624,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       isTitle || !ADDABLE_TYPES.includes(prop.type)
         ? null
         : row(
-            'Change type',
+            t('Change type'),
             'refresh',
             (el) =>
               submenu(
@@ -636,18 +647,18 @@ export function mountDatabase({ container, databaseId, inline = false }) {
             { hint: TYPES[prop.type].label, keep: true, more: true },
           ),
       separator(),
-      row('Filter', 'filter', () => {
+      row(t('Filter'), 'filter', () => {
         const [op] = filterOps(prop)[0];
         changeView({ filter: [...(view.filter ?? []), { property: prop.id, op, value: null }] }, { full: true });
         openFilters(toolbar.querySelector('[data-control="filter"]'));
       }),
       row(
-        'Sort',
+        t('Sort'),
         'sort',
         (el) =>
           submenu(el, [
             {
-              label: 'Ascending',
+              label: t('Ascending'),
               icon: 'arrow-up',
               checked: sorted === 'asc',
               onSelect: () => {
@@ -656,7 +667,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
               },
             },
             {
-              label: 'Descending',
+              label: t('Descending'),
               icon: 'arrow-down',
               checked: sorted === 'desc',
               onSelect: () => {
@@ -666,7 +677,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
             },
             sorted
               ? {
-                  label: 'Remove sort',
+                  label: t('Remove sort'),
                   icon: 'x',
                   onSelect: () => {
                     popover.close();
@@ -678,18 +689,18 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         { keep: true, more: true },
       ),
       GROUPABLE.has(prop.type)
-        ? row('Group', 'rows', () => {
+        ? row(t('Group'), 'rows', () => {
             // Grouping is what a board does: this view becomes one, grouped by the property.
             changeView({ type: 'board', groupBy: prop.id }, { full: true });
-          }, { hint: view.type === 'board' && view.groupBy === prop.id ? 'Grouped' : 'As a board' })
+          }, { hint: view.type === 'board' && view.groupBy === prop.id ? t('Grouped') : t('As a board') })
         : null,
       view.type === 'table'
         ? row(
-            'Calculate',
+            t('Calculate'),
             'sum',
             (el) =>
               submenu(el, [
-                { label: 'None', checked: !calc[prop.id], onSelect: () => { popover.close(); changeView({ calc: { ...calc, [prop.id]: undefined } }); } },
+                { label: t('None'), checked: !calc[prop.id], onSelect: () => { popover.close(); changeView({ calc: { ...calc, [prop.id]: undefined } }); } },
                 ...CALCULATIONS.map(([key, label]) => ({
                   label,
                   checked: calc[prop.id] === key,
@@ -704,9 +715,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
         : null,
       isTitle
         ? null
-        : row('Hide', 'eye-off', () => changeView({ hidden: [...new Set([...(view.hidden ?? []), prop.id])] }, { full: true })),
+        : row(t('Hide'), 'eye-off', () => changeView({ hidden: [...new Set([...(view.hidden ?? []), prop.id])] }, { full: true })),
       view.type === 'table'
-        ? row(wrapped ? 'Unwrap content' : 'Wrap content', 'wrap', () => {
+        ? row(wrapped ? t('Unwrap content') : t('Wrap content'), 'wrap', () => {
             const wrap = new Set(view.wrap ?? []);
             if (wrapped) wrap.delete(prop.id);
             else wrap.add(prop.id);
@@ -714,16 +725,16 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           })
         : null,
       separator(),
-      isTitle ? null : row('Insert left', 'insert-left', () => addProperty(anchor, { beside: prop, side: 'left' })),
-      row('Insert right', 'insert-right', () => addProperty(anchor, { beside: prop, side: 'right' })),
-      isTitle ? null : row('Duplicate property', 'copy', () => duplicateProperty(prop)),
+      isTitle ? null : row(t('Insert left'), 'insert-left', () => addProperty(anchor, { beside: prop, side: 'left' })),
+      row(t('Insert right'), 'insert-right', () => addProperty(anchor, { beside: prop, side: 'right' })),
+      isTitle ? null : row(t('Duplicate property'), 'copy', () => duplicateProperty(prop)),
       isTitle
         ? null
-        : row('Delete property', 'trash-2', async () => {
+        : row(t('Delete property'), 'trash-2', async () => {
             const sure = await confirmDialog({
-              title: `Delete “${latest().name}”?`,
-              message: 'The property and its values are removed from every row.',
-              confirmLabel: 'Delete',
+              title: t('Delete “{name}”?', { name: latest().name }),
+              message: t('The property and its values are removed from every row.'),
+              confirmLabel: t('Delete'),
               danger: true,
             });
             if (sure) saveProperties(db.properties.filter((item) => item.id !== prop.id));
@@ -749,11 +760,11 @@ export function mountDatabase({ container, databaseId, inline = false }) {
 
   async function duplicateRow(row) {
     try {
-      await api.post(`/api/pages/${row.id}/duplicate`);
+      await written(api.post(`/api/pages/${row.id}/duplicate`));
       await load();
       refreshTree();
     } catch (error) {
-      toastError(error, 'Could not duplicate the row');
+      toastError(error, t('Could not duplicate the row'));
     }
   }
 
@@ -763,23 +774,23 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     openMenu({
       anchor: at ? () => new DOMRect(at.x, at.y, 0, 0) : anchor,
       items: [
-        { label: 'Open in side peek', icon: 'peek', onSelect: () => openPeek(row.id) },
-        { label: 'Open as a full page', icon: 'maximize', onSelect: () => openPage(row.id) },
-        { label: 'Open in a new tab', icon: 'external', onSelect: () => window.open(pagePath(row.id), '_blank', 'noopener') },
+        { label: t('Open in side peek'), icon: 'peek', onSelect: () => openPeek(row.id) },
+        { label: t('Open as a full page'), icon: 'maximize', onSelect: () => openPage(row.id) },
+        { label: t('Open in a new tab'), icon: 'external', onSelect: () => window.open(pagePath(row.id), '_blank', 'noopener') },
         { separator: true },
-        { label: 'Copy link', icon: 'link', onSelect: () => copyPageLink(row.id) },
-        editable ? { label: 'Duplicate', icon: 'copy', onSelect: () => duplicateRow(row) } : null,
-        editable ? { label: 'Add a row below', icon: 'plus', onSelect: () => addRow({ afterId: row.id }) } : null,
+        { label: t('Copy link'), icon: 'link', onSelect: () => copyPageLink(row.id) },
+        editable ? { label: t('Duplicate'), icon: 'copy', onSelect: () => duplicateRow(row) } : null,
+        editable ? { label: t('Add a row below'), icon: 'plus', onSelect: () => addRow({ afterId: row.id }) } : null,
         editable
           ? {
-              label: 'Color',
+              label: t('Color'),
               icon: 'palette',
               // Shown on the row here, and on its entry in the calendar.
               submenu: colorItems(row.color, (color) => updateRow(row, { color })),
             }
           : null,
         editable ? { separator: true } : null,
-        editable ? { label: 'Delete', icon: 'trash-2', danger: true, hint: 'Del', onSelect: () => deleteRow(row) } : null,
+        editable ? { label: t('Delete'), icon: 'trash-2', danger: true, hint: 'Del', onSelect: () => deleteRow(row) } : null,
       ],
     });
   }
@@ -787,7 +798,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
   /** Menu items to choose a colour of the palette; "Default" removes it. */
   function colorItems(current, onPick) {
     return COLORS.map((color) => ({
-      label: color === 'default' ? 'No color' : color[0].toUpperCase() + color.slice(1),
+      label: color === 'default' ? t('No color') : t(color[0].toUpperCase() + color.slice(1)),
       swatch: color,
       checked: (current ?? 'default') === color,
       onSelect: () => onPick(color === 'default' ? null : color),
@@ -823,10 +834,10 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       items: [
         { heading: t('New view') },
         ...VIEW_KINDS.map(([type, name, description]) => ({
-          label: t(name),
+          label: name,
           icon: VIEW_ICONS[type],
-          description: t(description),
-          onSelect: () => create(type, t(name)),
+          description,
+          onSelect: () => create(type, name),
         })),
       ],
     });
@@ -845,18 +856,18 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       anchor,
       items: [
         {
-          label: 'Rename…',
+          label: t('Rename…'),
           icon: 'pencil',
           onSelect: async () => {
-            const name = await promptDialog({ title: 'Rename view', value: view.name });
+            const name = await promptDialog({ title: t('Rename view'), value: view.name });
             if (name) changeView({ name }, { full: true });
           },
         },
         {
-          label: 'Layout',
+          label: t('Layout'),
           icon: VIEW_ICONS[view.type],
           submenu: VIEW_KINDS.map(([type, label]) => ({
-            label: t(label),
+            label,
             icon: VIEW_ICONS[type],
             checked: view.type === type,
             onSelect: () => {
@@ -906,7 +917,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           : null,
         view.type === 'board'
           ? {
-              label: 'Group by',
+              label: t('Group by'),
               icon: 'rows',
               submenu: db.properties
                 .filter((prop) => GROUPABLE.has(prop.type))
@@ -927,7 +938,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
               onSelect: () => openColors(toolbar.querySelector('[data-control="colors"]') ?? anchor),
             },
         view.type === 'form' ? null : {
-          label: 'Properties',
+          label: t('Properties'),
           icon: 'eye',
           submenu: db.properties
             .filter((prop) => prop.type !== 'title')
@@ -944,14 +955,14 @@ export function mountDatabase({ container, databaseId, inline = false }) {
             })),
         },
         {
-          label: 'Color in the calendar',
+          label: t('Color in the calendar'),
           icon: 'palette',
           // For every row that has no colour of its own.
           submenu: colorItems(db.color, setDatabaseColor),
         },
         { separator: true },
         {
-          label: 'Duplicate view',
+          label: t('Duplicate view'),
           icon: 'copy',
           onSelect: () => {
             const copy = { ...JSON.parse(JSON.stringify(view)), id: newId('v'), name: `${view.name} copy` };
@@ -961,7 +972,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           },
         },
         {
-          label: 'Delete view',
+          label: t('Delete view'),
           icon: 'trash-2',
           danger: true,
           disabled: db.views.length < 2,
@@ -1035,21 +1046,21 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     const needsValue = filterOps(prop).find(([op]) => op === rule.op)?.[2];
     if (!needsValue) return null;
     if (hasOptions(prop)) {
-      return choice([['', 'Select…'], ...(prop.options ?? []).map((option) => [option.id, option.name])], rule.value ?? '', (value) => update({ value: value || null }), 'Value');
+      return choice([['', t('Select…')], ...(prop.options ?? []).map((option) => [option.id, option.name])], rule.value ?? '', (value) => update({ value: value || null }), t('Value'));
     }
     if (prop.type === 'person') {
-      return choice([['', 'Select…'], ...[...store.users].map(([id, name]) => [id, name])], rule.value ?? '', (value) => update({ value: value || null }), 'Value');
+      return choice([['', t('Select…')], ...[...store.users].map(([id, name]) => [id, name])], rule.value ?? '', (value) => update({ value: value || null }), t('Value'));
     }
     if (prop.type === 'date') {
-      return dateInput({ value: rule.value, label: 'Value', onChange: (value) => update({ value }, false) }).el;
+      return dateInput({ value: rule.value, label: t('Value'), onChange: (value) => update({ value }, false) }).el;
     }
     const input = h('input', {
       class: 'input',
       type: 'text',
       inputMode: prop.type === 'number' ? 'decimal' : null,
       value: rule.value ?? '',
-      placeholder: 'Value',
-      'aria-label': 'Value',
+      placeholder: t('Value'),
+      'aria-label': t('Value'),
     });
     input.addEventListener('input', () => {
       const raw = input.value.trim();
@@ -1061,9 +1072,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
   function openFilters(anchor) {
     if (!anchor) return;
     rulesPopover(anchor, {
-      title: 'Show rows where',
-      emptyText: 'No filters. Every row is shown.',
-      addLabel: 'Add a filter',
+      title: t('Show rows where'),
+      emptyText: t('No filters. Every row is shown.'),
+      addLabel: t('Add a filter'),
       add: (prop) => {
         const [op] = filterOps(prop)[0];
         changeView({ filter: [...(currentView().filter ?? []), { property: prop.id, op, value: null }] });
@@ -1084,16 +1095,16 @@ export function mountDatabase({ container, databaseId, inline = false }) {
             choice(db.properties.map((item) => [item.id, item.name]), prop.id, (id) => {
               const [op] = filterOps(property(id))[0];
               update({ property: id, op, value: null });
-            }, 'Property'),
-            choice(filterOps(prop).map(([op, label]) => [op, label]), rule.op, (op) => update({ op }), 'Condition'),
+            }, t('Property')),
+            choice(filterOps(prop).map(([op, label]) => [op, label]), rule.op, (op) => update({ op }), t('Condition')),
             filterValue(prop, rule, update),
             h(
               'button',
               {
                 class: 'icon-button',
                 type: 'button',
-                'aria-label': 'Remove filter',
-                title: 'Remove filter',
+                'aria-label': t('Remove filter'),
+                title: t('Remove filter'),
                 onclick: () => {
                   changeView({ filter: currentView().filter.filter((_, i) => i !== index) });
                   draw();
@@ -1244,8 +1255,8 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           h(
             'span',
             { class: 'db-props-all' },
-            h('button', { type: 'button', onclick: () => setHidden([]) }, 'Show all'),
-            h('button', { type: 'button', onclick: () => setHidden(listed.map((prop) => prop.id)) }, 'Hide all'),
+            h('button', { type: 'button', onclick: () => setHidden([]) }, t('Show all')),
+            h('button', { type: 'button', onclick: () => setHidden(listed.map((prop) => prop.id)) }, t('Hide all')),
           ),
         ),
         listed.length
@@ -1271,7 +1282,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
                 icon(shown ? 'eye' : 'eye-off', 15),
               );
             })
-          : h('div', { class: 'db-rules-empty' }, 'This database has no other properties yet.'),
+          : h('div', { class: 'db-rules-empty' }, t('This database has no other properties yet.')),
       );
     };
     draw();
@@ -1289,9 +1300,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
 
   function openSorts(anchor) {
     rulesPopover(anchor, {
-      title: 'Sort by',
-      emptyText: 'No sorting. Rows keep the order you give them by dragging.',
-      addLabel: 'Add a sort',
+      title: t('Sort by'),
+      emptyText: t('No sorting. Rows keep the order you give them by dragging.'),
+      addLabel: t('Add a sort'),
       add: (prop) => changeView({ sort: [...(currentView().sort ?? []), { property: prop.id, direction: 'asc' }] }),
       rows: (draw) =>
         (currentView().sort ?? []).map((rule, index) => {
@@ -1304,23 +1315,23 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           return h(
             'div',
             { class: 'db-rule' },
-            choice(db.properties.map((item) => [item.id, item.name]), rule.property, (id) => update({ property: id }), 'Property'),
+            choice(db.properties.map((item) => [item.id, item.name]), rule.property, (id) => update({ property: id }), t('Property')),
             choice(
               [
-                ['asc', 'Ascending'],
-                ['desc', 'Descending'],
+                ['asc', t('Ascending')],
+                ['desc', t('Descending')],
               ],
               rule.direction,
               (direction) => update({ direction }),
-              'Direction',
+              t('Direction'),
             ),
             h(
               'button',
               {
                 class: 'icon-button',
                 type: 'button',
-                'aria-label': 'Remove sort',
-                title: 'Remove sort',
+                'aria-label': t('Remove sort'),
+                title: t('Remove sort'),
                 onclick: () => {
                   changeView({ sort: currentView().sort.filter((_, i) => i !== index) });
                   draw();
@@ -1341,7 +1352,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       db.title = result.title;
       patchPage(databaseId, { title: result.title });
     } catch (error) {
-      toastError(error, 'Could not rename the database');
+      toastError(error, t('Could not rename the database'));
     }
   }, 500);
 
@@ -1354,9 +1365,9 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       class: 'db-title',
       type: 'text',
       value: db.title,
-      placeholder: 'New database',
+      placeholder: t('New database'),
       readOnly: !db.can_edit,
-      'aria-label': 'Database name',
+      'aria-label': t('Database name'),
       maxLength: 300,
     });
     input.addEventListener('input', () => {
@@ -1372,7 +1383,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       input,
       h(
         'a',
-        { class: 'icon-button db-open', href: pagePath(databaseId), dataset: { link: '' }, title: 'Open as a full page', 'aria-label': 'Open as a full page' },
+        { class: 'icon-button db-open', href: pagePath(databaseId), dataset: { link: '' }, title: t('Open as a full page'), 'aria-label': t('Open as a full page') },
         icon('maximize', 15),
       ),
     );
@@ -1392,7 +1403,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           type: 'button',
           role: 'tab',
           'aria-selected': active ? 'true' : 'false',
-          title: active && db.can_edit ? 'View options' : item.name,
+          title: active && db.can_edit ? t('View options') : item.name,
         },
         icon(VIEW_ICONS[item.type], 15),
         h('span', null, item.name),
@@ -1423,8 +1434,8 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       class: 'db-search',
       type: 'text',
       value: query,
-      placeholder: 'Type to search…',
-      'aria-label': 'Search this database',
+      placeholder: t('Type to search…'),
+      'aria-label': t('Search this database'),
       hidden: !searchOpen && !query,
     });
     search.addEventListener('input', () => {
@@ -1451,8 +1462,8 @@ export function mountDatabase({ container, databaseId, inline = false }) {
               {
                 class: 'db-tab db-tab-add',
                 type: 'button',
-                title: 'Add a view',
-                'aria-label': 'Add a view',
+                title: t('Add a view'),
+                'aria-label': t('Add a view'),
                 onclick: (event) => addView(event.currentTarget),
               },
               icon('plus', 15),
@@ -1462,15 +1473,15 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       h(
         'div',
         { class: 'db-controls' },
-        listing ? control('filter', 'Filter', 'filter', (view.filter ?? []).length, openFilters) : null,
-        listing ? control('sort', 'Sort', 'sort', (view.sort ?? []).length, openSorts) : null,
+        listing ? control('filter', t('Filter'), 'filter', (view.filter ?? []).length, openFilters) : null,
+        listing ? control('sort', t('Sort'), 'sort', (view.sort ?? []).length, openSorts) : null,
         listing && db.can_edit
           ? control('colors', t('Conditional color'), 'paint', (view.colors ?? []).length, openColors)
           : null,
         listing && db.can_edit
           ? control(
               'properties',
-              view.type === 'board' ? 'Properties shown on the cards' : 'Properties shown in this view',
+              view.type === 'board' ? t('Properties shown on the cards') : t('Properties shown in this view'),
               'eye',
               hiddenCount(view),
               openProperties,
@@ -1478,19 +1489,19 @@ export function mountDatabase({ container, databaseId, inline = false }) {
             )
           : null,
         listing
-          ? control('search', 'Search', 'search', 0, () => {
+          ? control('search', t('Search'), 'search', 0, () => {
               searchOpen = true;
               search.hidden = false;
               search.focus();
             })
           : null,
         listing ? search : null,
-        db.can_edit ? control('view', 'View options', 'more', 0, (button) => viewMenu(view, button)) : null,
+        db.can_edit ? control('view', t('View options'), 'more', 0, (button) => viewMenu(view, button)) : null,
         listing && db.can_edit
           ? h(
               'button',
               { class: 'button button-primary button-small db-new', type: 'button', onclick: () => addRow() },
-              'New',
+              t('New'),
             )
           : null,
       ),
@@ -1630,8 +1641,15 @@ export function mountDatabase({ container, databaseId, inline = false }) {
 
   async function load() {
     try {
+      const before = writes;
       const result = await api.get(url);
       if (destroyed) return;
+      // Something was written while the answer was on its way: ask again,
+      // or a row that was just deleted would come back on the screen.
+      if (before !== writes) {
+        reload();
+        return;
+      }
       db = result;
       excerpts = null;
       // A link to a form opens that form.
@@ -1646,8 +1664,8 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           { class: 'db-missing' },
           icon('database', 18),
           error?.status === 404
-            ? 'This database was deleted, or it is not shared with you.'
-            : 'The database could not be loaded.',
+            ? t('This database was deleted, or it is not shared with you.')
+            : t('The database could not be loaded.'),
         ),
       );
     }

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.js';
 // Markdown export and import, built on Tiptap's Markdown support. Standard
 // blocks become ordinary Markdown; KamiSpace-specific blocks (callouts,
 // columns, embeds, attachments…) use ":::name {attributes}" blocks so that a
@@ -176,10 +177,10 @@ export function markdownToBlocks(editor, markdown) {
 
 /** A safe file name for a page title. */
 export function markdownFileName(title) {
-  const base = (title || 'Untitled')
+  const base = (title || t('Untitled'))
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 80);
-  return `${base || 'Untitled'}.md`;
+  return `${base || t('Untitled')}.md`;
 }

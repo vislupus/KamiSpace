@@ -13,6 +13,7 @@ import {
   store,
 } from './store.js';
 import { setExpanded } from './tree-state.js';
+import { t } from '../lib/i18n.js';
 
 let beforeCreate = async () => {};
 
@@ -46,7 +47,7 @@ export async function createPage({
     if (open) await navigate(pagePath(page.id));
     return page;
   } catch (error) {
-    toastError(error, 'Could not create the page');
+    toastError(error, t('Could not create the page'));
     return null;
   }
 }
@@ -57,7 +58,7 @@ export async function trashPage(pageId) {
   try {
     await api.delete(`/api/pages/${pageId}`);
   } catch (error) {
-    toastError(error, 'Could not delete the page');
+    toastError(error, t('Could not delete the page'));
     return;
   }
   const route = parseRoute();
@@ -66,8 +67,8 @@ export async function trashPage(pageId) {
     await navigate('/', { replace: true });
   }
   await refreshTree();
-  toast(`“${pageTitle(page)}” moved to the recycle bin`, {
-    action: { label: 'Undo', onClick: () => restorePage(pageId, { open: true }) },
+  toast(t('“{page}” moved to the recycle bin', { page: pageTitle(page) }), {
+    action: { label: t('Undo'), onClick: () => restorePage(pageId, { open: true }) },
     duration: 7000,
   });
 }
@@ -79,15 +80,15 @@ export async function restorePage(pageId, { open = false } = {}) {
     emit('trash-changed');
     if (open) await navigate(pagePath(pageId));
   } catch (error) {
-    toastError(error, 'Could not restore the page');
+    toastError(error, t('Could not restore the page'));
   }
 }
 
 export async function purgePage(pageId, title) {
   const confirmed = await confirmDialog({
-    title: 'Delete permanently?',
-    message: `“${title || 'Untitled'}” and all of its sub-pages, versions and files will be deleted for good. This cannot be undone.`,
-    confirmLabel: 'Delete permanently',
+    title: t('Delete permanently?'),
+    message: t('“{value}” and all of its sub-pages, versions and files will be deleted for good. This cannot be undone.', { value: title || t('Untitled') }),
+    confirmLabel: t('Delete permanently'),
     danger: true,
   });
   if (!confirmed) return false;
@@ -96,7 +97,7 @@ export async function purgePage(pageId, title) {
     emit('trash-changed');
     return true;
   } catch (error) {
-    toastError(error, 'Could not delete the page');
+    toastError(error, t('Could not delete the page'));
     return false;
   }
 }
@@ -107,7 +108,7 @@ export async function duplicatePage(pageId) {
     await refreshTree();
     await navigate(pagePath(copy.id));
   } catch (error) {
-    toastError(error, 'Could not duplicate the page');
+    toastError(error, t('Could not duplicate the page'));
   }
 }
 
@@ -139,7 +140,7 @@ export async function renamePage(pageId, title) {
     }
     emit('page-renamed', { pageId, title: result.title });
   } catch (error) {
-    toastError(error, 'Could not rename the page');
+    toastError(error, t('Could not rename the page'));
   }
 }
 
@@ -151,7 +152,7 @@ export async function movePage(pageId, destination) {
     emit('page-moved', { pageId });
     return true;
   } catch (error) {
-    toastError(error, 'Could not move the page');
+    toastError(error, t('Could not move the page'));
     return false;
   }
 }
@@ -198,7 +199,7 @@ export function pageUrl(pageId) {
 export async function copyPageLink(pageId) {
   const url = pageUrl(pageId);
   if (await copyText(url)) {
-    toast('Link copied', { type: 'success', duration: 2000 });
+    toast(t('Link copied'), { type: 'success', duration: 2000 });
   } else {
     // Last resort: show the address so it can be copied by hand.
     toast(url, { duration: 10000 });

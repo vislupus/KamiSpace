@@ -32,6 +32,7 @@ import {
   store,
 } from './store.js';
 import { expandAll, isExpanded, setExpanded } from './tree-state.js';
+import { t } from '../lib/i18n.js';
 
 const DRAG_TYPE = 'application/x-kamispace-page';
 
@@ -44,7 +45,7 @@ export function createSidebar({
   onMove,
   onOpenPage,
 }) {
-  const scroll = h('div', { class: 'sidebar-scroll', role: 'tree', 'aria-label': 'Pages' });
+  const scroll = h('div', { class: 'sidebar-scroll', role: 'tree', 'aria-label': t('Pages') });
   let renaming = null;
   let dragging = null;
   let frame = 0;
@@ -64,15 +65,15 @@ export function createSidebar({
     openMenu({
       anchor: workspaceButton,
       items: [
-        { heading: `Signed in as ${store.user.username}` },
-        { label: 'Settings', icon: 'settings', onSelect: () => onSettings() },
+        { heading: t('Signed in as {username}', { username: store.user.username }) },
+        { label: t('Settings'), icon: 'settings', onSelect: () => onSettings() },
         {
-          label: 'Theme',
+          label: t('Theme'),
           icon: theme === 'dark' ? 'moon' : 'sun',
           submenu: [
-            ['light', 'Light', 'sun'],
-            ['dark', 'Dark', 'moon'],
-            ['system', 'System', 'monitor'],
+            ['light', t('Light'), 'sun'],
+            ['dark', t('Dark'), 'moon'],
+            ['system', t('System'), 'monitor'],
           ].map(([value, label, iconName]) => ({
             label,
             icon: iconName,
@@ -80,9 +81,9 @@ export function createSidebar({
             onSelect: () => setThemeChoice(value),
           })),
         },
-        { label: 'Keyboard shortcuts', icon: 'zap', hint: kbd('Mod+/'), onSelect: onShortcuts },
+        { label: t('Keyboard shortcuts'), icon: 'zap', hint: kbd('Mod+/'), onSelect: onShortcuts },
         { separator: true },
-        { label: 'Sign out', icon: 'logout', onSelect: signOut },
+        { label: t('Sign out'), icon: 'logout', onSelect: signOut },
       ],
       onClose: () => workspaceButton.removeAttribute('aria-expanded'),
     });
@@ -92,38 +93,38 @@ export function createSidebar({
     'a',
     { class: 'side-action', href: '/', dataset: { link: '' } },
     icon('home', 16),
-    'Home',
+    t('Home'),
   );
   const libraryLink = h(
     'a',
     { class: 'side-action', href: '/library', dataset: { link: '' } },
     icon('library', 16),
-    'Library',
+    t('Library'),
   );
   const tasksBadge = h('span', { class: 'side-badge', hidden: true });
   const tasksLink = h(
     'a',
     { class: 'side-action', href: '/tasks', dataset: { link: '' } },
     icon('tasks', 16),
-    'My tasks',
+    t('My tasks'),
     tasksBadge,
   );
   const calendarLink = h(
     'a',
     { class: 'side-action', href: '/calendar', dataset: { link: '' } },
     icon('calendar', 16),
-    'Calendar',
+    t('Calendar'),
   );
   const trashLink = h(
     'a',
     { class: 'side-action', href: '/trash', dataset: { link: '' } },
     icon('trash-2', 16),
-    'Recycle bin',
+    t('Recycle bin'),
   );
 
   const el = h(
     'aside',
-    { class: 'sidebar', 'aria-label': 'Sidebar' },
+    { class: 'sidebar', 'aria-label': t('Sidebar') },
     h(
       'div',
       { class: 'sidebar-top' },
@@ -133,8 +134,8 @@ export function createSidebar({
         {
           class: 'icon-button',
           type: 'button',
-          title: `Hide sidebar (${kbd('Mod+\\')})`,
-          'aria-label': 'Hide sidebar',
+          title: t('Hide sidebar ({value})', { value: kbd('Mod+\\') }),
+          'aria-label': t('Hide sidebar'),
           onclick: onToggle,
         },
         icon('chevrons-left', 16),
@@ -147,14 +148,14 @@ export function createSidebar({
         'button',
         { class: 'side-action', type: 'button', onclick: onSearch },
         icon('search', 16),
-        'Search',
+        t('Search'),
         h('span', { class: 'kbd' }, kbd('Mod+K')),
       ),
       h(
         'button',
         { class: 'side-action', type: 'button', onclick: onNewPage },
         icon('compose', 16),
-        'New page',
+        t('New page'),
         h('span', { class: 'kbd' }, kbd('Alt+N')),
       ),
       homeLink,
@@ -171,7 +172,7 @@ export function createSidebar({
         'button',
         { class: 'side-action', type: 'button', onclick: () => onSettings() },
         icon('settings', 16),
-        'Settings',
+        t('Settings'),
       ),
     ),
   );
@@ -184,20 +185,20 @@ export function createSidebar({
     openMenu({
       anchor,
       items: [
-        { label: 'Open in new tab', icon: 'external', onSelect: () => window.open(pagePath(page.id)) },
+        { label: t('Open in new tab'), icon: 'external', onSelect: () => window.open(pagePath(page.id)) },
         {
-          label: isFavorite(page.id) ? 'Remove from favorites' : 'Add to favorites',
+          label: isFavorite(page.id) ? t('Remove from favorites') : t('Add to favorites'),
           icon: 'star',
           onSelect: () => toggleFavorite(page.id),
         },
-        { label: 'Copy link', icon: 'link', onSelect: () => copyPageLink(page.id) },
+        { label: t('Copy link'), icon: 'link', onSelect: () => copyPageLink(page.id) },
         { separator: true },
-        canEdit ? { label: 'Rename', icon: 'pencil', onSelect: () => startRename(page.id) } : null,
-        { label: 'Duplicate', icon: 'copy', onSelect: () => duplicatePage(page.id) },
-        canEdit ? { label: 'Move to…', icon: 'move', onSelect: () => onMove(page.id) } : null,
+        canEdit ? { label: t('Rename'), icon: 'pencil', onSelect: () => startRename(page.id) } : null,
+        { label: t('Duplicate'), icon: 'copy', onSelect: () => duplicatePage(page.id) },
+        canEdit ? { label: t('Move to…'), icon: 'move', onSelect: () => onMove(page.id) } : null,
         canEdit ? { separator: true } : null,
         canEdit
-          ? { label: 'Delete', icon: 'trash-2', danger: true, onSelect: () => trashPage(page.id) }
+          ? { label: t('Delete'), icon: 'trash-2', danger: true, onSelect: () => trashPage(page.id) }
           : null,
       ],
       onClose: () => row.classList.remove('has-menu'),
@@ -216,8 +217,8 @@ export function createSidebar({
     const input = h('input', {
       class: 'tree-rename',
       value: page.title,
-      placeholder: 'Untitled',
-      'aria-label': 'Page title',
+      placeholder: t('Untitled'),
+      'aria-label': t('Page title'),
     });
     let done = false;
     const finish = (commit) => {
@@ -249,7 +250,7 @@ export function createSidebar({
         class: `tree-toggle${expandable ? '' : ' is-leaf'}`,
         type: 'button',
         tabIndex: -1,
-        'aria-label': open ? 'Collapse' : 'Expand',
+        'aria-label': open ? t('Collapse') : t('Expand'),
         'aria-expanded': expandable ? String(open) : null,
       },
       icon('chevron-right', 14),
@@ -262,7 +263,7 @@ export function createSidebar({
 
     const more = h(
       'button',
-      { class: 'icon-button', type: 'button', tabIndex: -1, title: 'More', 'aria-label': 'Page menu' },
+      { class: 'icon-button', type: 'button', tabIndex: -1, title: t('More'), 'aria-label': t('Page menu') },
       icon('more', 15),
     );
     const add = canEdit
@@ -272,8 +273,8 @@ export function createSidebar({
             class: 'icon-button',
             type: 'button',
             tabIndex: -1,
-            title: 'Add a page inside',
-            'aria-label': 'Add a page inside',
+            title: t('Add a page inside'),
+            'aria-label': t('Add a page inside'),
           },
           icon('plus', 15),
         )
@@ -482,7 +483,7 @@ export function createSidebar({
     if (favorites.length) {
       sections.push(
         section(
-          'Favorites',
+          t('Favorites'),
           favorites.flatMap((page) => renderRow(page, 0, activeId, { flat: true })),
         ),
       );
@@ -496,8 +497,8 @@ export function createSidebar({
             {
               class: 'icon-button',
               type: 'button',
-              title: `New page in ${workspace.name}`,
-              'aria-label': `New page in ${workspace.name}`,
+              title: t('New page in {name}', { name: workspace.name }),
+              'aria-label': t('New page in {name}', { name: workspace.name }),
               onclick: () => createPage({ workspaceId: workspace.id }),
             },
             icon('plus', 15),
@@ -505,11 +506,11 @@ export function createSidebar({
         : null;
       sections.push(
         section(
-          workspace.kind === 'personal' ? 'Private' : workspace.name,
+          workspace.kind === 'personal' ? t('Private') : workspace.name,
           rootPages(workspace.id).flatMap((page) => renderRow(page, 0, activeId)),
           {
             action: addButton,
-            emptyText: creatable ? 'No pages yet' : 'Nothing here yet',
+            emptyText: creatable ? t('No pages yet') : t('Nothing here yet'),
             dropWorkspace: creatable ? workspace.id : null,
           },
         ),
@@ -520,7 +521,7 @@ export function createSidebar({
     if (shared.length) {
       sections.push(
         section(
-          'Shared with me',
+          t('Shared with me'),
           shared.flatMap((page) => renderRow(page, 0, activeId)),
         ),
       );

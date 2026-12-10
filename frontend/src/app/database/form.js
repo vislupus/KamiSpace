@@ -121,7 +121,7 @@ function buildForm(ctx, form) {
       h(
         'div',
         { class: 'db-form-question-head' },
-        h('span', { class: 'db-form-question-type', title: t(TYPES[prop.type].label) }, icon(TYPES[prop.type].icon, 15)),
+        h('span', { class: 'db-form-question-type', title: TYPES[prop.type].label }, icon(TYPES[prop.type].icon, 15)),
         h(
           'span',
           { class: 'db-form-question-name' },

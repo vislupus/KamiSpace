@@ -6,6 +6,7 @@ import './styles/auth.css';
 import { ApiError, request } from './lib/api.js';
 import { h } from './lib/dom.js';
 import { logoMark } from './lib/logo.js';
+import { t } from './lib/i18n.js';
 
 const root = document.getElementById('auth');
 const mode = root.dataset.mode;
@@ -33,7 +34,7 @@ function shell(title, subtitle, form, footer) {
       form,
     ),
     footer ? h('p', { class: 'auth-foot' }, footer) : null,
-    h('p', { class: 'auth-tagline' }, 'Your data. Your server. Your workspace.'),
+    h('p', { class: 'auth-tagline' }, t('Your data. Your server. Your workspace.')),
   ];
   // replaceChildren() would print a null argument as the text "null".
   root.replaceChildren(...parts.filter(Boolean));
@@ -47,26 +48,26 @@ async function submit(form, error, button, url, payload) {
     location.assign(nextPath());
   } catch (cause) {
     error.textContent =
-      cause instanceof ApiError ? cause.message : 'Something went wrong. Please try again.';
+      cause instanceof ApiError ? cause.message : t('Something went wrong. Please try again.');
     button.disabled = false;
   }
 }
 
 function renderLogin(registrationOpen) {
-  const username = field('Username', {
+  const username = field(t('Username'), {
     name: 'username',
     autocomplete: 'username',
     autocapitalize: 'none',
     spellcheck: false,
     autofocus: true,
   });
-  const password = field('Password', {
+  const password = field(t('Password'), {
     name: 'password',
     type: 'password',
     autocomplete: 'current-password',
   });
   const error = h('div', { class: 'form-error', role: 'alert' });
-  const button = h('button', { class: 'button button-primary', type: 'submit' }, 'Sign in');
+  const button = h('button', { class: 'button button-primary', type: 'submit' }, t('Sign in'));
   const form = h(
     'form',
     {
@@ -85,10 +86,10 @@ function renderLogin(registrationOpen) {
     button,
   );
   shell(
-    'Sign in',
-    'Welcome back to your workspace.',
+    t('Sign in'),
+    t('Welcome back to your workspace.'),
     form,
-    registrationOpen ? ['No account yet? ', h('a', { href: '/register' }, 'Create one')] : null,
+    registrationOpen ? [t('No account yet? '), h('a', { href: '/register' }, t('Create one'))] : null,
   );
   username.input.focus();
 }
@@ -97,15 +98,15 @@ function renderRegister(status) {
   const invite = params.get('invite');
   if (!status.open && !status.invite_valid) {
     shell(
-      invite ? 'Invitation expired' : 'Registration is closed',
+      invite ? t('Invitation expired') : t('Registration is closed'),
       invite
-        ? 'This invitation link is no longer valid. Ask an administrator for a new one.'
-        : 'New accounts are created by an administrator. Ask them for an invitation link.',
-      h('a', { class: 'button', href: '/login' }, 'Back to sign in'),
+        ? t('This invitation link is no longer valid. Ask an administrator for a new one.')
+        : t('New accounts are created by an administrator. Ask them for an invitation link.'),
+      h('a', { class: 'button', href: '/login' }, t('Back to sign in')),
     );
     return;
   }
-  const username = field('Username', {
+  const username = field(t('Username'), {
     name: 'username',
     autocomplete: 'username',
     autocapitalize: 'none',
@@ -113,14 +114,14 @@ function renderRegister(status) {
     pattern: '[A-Za-z0-9._\\-]{2,64}',
     autofocus: true,
   });
-  const password = field('Password', {
+  const password = field(t('Password'), {
     name: 'password',
     type: 'password',
     autocomplete: 'new-password',
     minLength: 8,
   });
   const error = h('div', { class: 'form-error', role: 'alert' });
-  const button = h('button', { class: 'button button-primary', type: 'submit' }, 'Create account');
+  const button = h('button', { class: 'button button-primary', type: 'submit' }, t('Create account'));
   const form = h(
     'form',
     {
@@ -135,15 +136,15 @@ function renderRegister(status) {
       },
     },
     username.el,
-    h('span', { class: 'field-hint' }, 'Letters, digits, dots, dashes and underscores.'),
+    h('span', { class: 'field-hint' }, t('Letters, digits, dots, dashes and underscores.')),
     password.el,
-    h('span', { class: 'field-hint' }, 'At least 8 characters.'),
+    h('span', { class: 'field-hint' }, t('At least 8 characters.')),
     error,
     button,
   );
-  shell('Create your account', 'Choose a username and a password.', form, [
-    'Already have an account? ',
-    h('a', { href: '/login' }, 'Sign in'),
+  shell(t('Create your account'), t('Choose a username and a password.'), form, [
+    t('Already have an account? '),
+    h('a', { href: '/login' }, t('Sign in')),
   ]);
   username.input.focus();
 }

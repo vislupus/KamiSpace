@@ -1,6 +1,7 @@
 // A small popover at the caret that asks for a web address.
 import { h } from '../lib/dom.js';
 import { openPopover } from '../lib/popover.js';
+import { t } from '../lib/i18n.js';
 
 /** Make what a person typed into an absolute https address, or null. */
 export function normalizeWebUrl(input) {
@@ -22,7 +23,7 @@ function caretRect(view) {
 }
 
 /** Resolves to the entered address, or null when dismissed. */
-export function askForUrl(editor, { placeholder, button = 'Add', hint = '' }) {
+export function askForUrl(editor, { placeholder, button = t('Add'), hint = '' }) {
   return new Promise((resolve) => {
     let result = null;
     const rect = caretRect(editor.view);
@@ -43,7 +44,7 @@ export function askForUrl(editor, { placeholder, button = 'Add', hint = '' }) {
           event.preventDefault();
           const url = normalizeWebUrl(input.value);
           if (!url) {
-            error.textContent = 'Enter a valid web address';
+            error.textContent = t('Enter a valid web address');
             return;
           }
           result = url;

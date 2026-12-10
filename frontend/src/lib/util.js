@@ -1,4 +1,5 @@
 import { formatInstant } from './bgcalendar.js';
+import { language, t } from './i18n.js';
 
 export function debounce(fn, wait, { maxWait } = {}) {
   let timer = null;
@@ -38,12 +39,12 @@ export function formatBytes(bytes) {
   return `${value >= 10 || index === 0 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
 
 export function timeAgo(iso) {
   const seconds = (new Date(iso).getTime() - Date.now()) / 1000;
   const abs = Math.abs(seconds);
-  if (abs < 45) return 'just now';
+  if (abs < 45) return t('just now');
   if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute');
   if (abs < 86400) return relative.format(Math.round(seconds / 3600), 'hour');
   if (abs < 86400 * 7) return relative.format(Math.round(seconds / 86400), 'day');

@@ -6,14 +6,15 @@ import { openModal } from '../lib/modal.js';
 import { toastError } from '../lib/toast.js';
 import { debounce, initials } from '../lib/util.js';
 import { getPage, pageTitle, store } from './store.js';
+import { t } from '../lib/i18n.js';
 
 function roleSelect(value, onChange, { allowRemove = true } = {}) {
   const select = h(
     'select',
-    { class: 'select', 'aria-label': 'Access level' },
-    h('option', { value: 'viewer' }, 'Can view'),
-    h('option', { value: 'editor' }, 'Can edit'),
-    allowRemove ? h('option', { value: 'remove' }, 'Remove access') : null,
+    { class: 'select', 'aria-label': t('Access level') },
+    h('option', { value: 'viewer' }, t('Can view')),
+    h('option', { value: 'editor' }, t('Can edit')),
+    allowRemove ? h('option', { value: 'remove' }, t('Remove access')) : null,
   );
   select.value = value;
   select.addEventListener('change', () => onChange(select.value));
@@ -38,7 +39,7 @@ function person(user, trailing, sub) {
 export async function openShareDialog(pageId) {
   const page = getPage(pageId);
   const body = h('div', null, h('div', { class: 'empty' }, h('div', { class: 'boot-mark' })));
-  const modal = openModal({ title: `Share “${pageTitle(page)}”`, content: body });
+  const modal = openModal({ title: t('Share “{page}”', { page: pageTitle(page) }), content: body });
 
   let data;
   try {
@@ -51,10 +52,10 @@ export async function openShareDialog(pageId) {
 
   const input = h('input', {
     class: 'input',
-    placeholder: 'Add people by username…',
+    placeholder: t('Add people by username…'),
     autocomplete: 'off',
     spellcheck: false,
-    'aria-label': 'Find people',
+    'aria-label': t('Find people'),
   });
   const newRole = roleSelect('viewer', () => {}, { allowRemove: false });
   const suggestions = h('div', { class: 'share-suggestions' });
@@ -84,7 +85,7 @@ export async function openShareDialog(pageId) {
                     : api.put(`/api/pages/${pageId}/shares/${share.user_id}`, { role }),
                 ),
               )
-            : h('span', { class: 'badge' }, share.role === 'editor' ? 'Can edit' : 'Can view'),
+            : h('span', { class: 'badge' }, share.role === 'editor' ? t('Can edit') : t('Can view')),
         ),
       );
     }
@@ -92,14 +93,14 @@ export async function openShareDialog(pageId) {
       rows.push(
         person(
           share,
-          h('span', { class: 'badge' }, share.role === 'editor' ? 'Can edit' : 'Can view'),
-          `Inherited from “${share.from_title}”`,
+          h('span', { class: 'badge' }, share.role === 'editor' ? t('Can edit') : t('Can view')),
+          t('Inherited from “{from_title}”', { from_title: share.from_title }),
         ),
       );
     }
     replace(
       list,
-      rows.length ? [h('div', { class: 'section-title' }, 'People with access'), rows] : null,
+      rows.length ? [h('div', { class: 'section-title' }, t('People with access')), rows] : null,
     );
   }
 
@@ -136,7 +137,7 @@ export async function openShareDialog(pageId) {
               });
               return row;
             })
-          : h('div', { class: 'palette-empty' }, 'No matching people'),
+          : h('div', { class: 'palette-empty' }, t('No matching people')),
       );
     } catch (error) {
       toastError(error);
@@ -147,23 +148,28 @@ export async function openShareDialog(pageId) {
   const workspace = data.workspace;
   const note =
     workspace.kind === 'personal'
-      ? [icon('lock', 15), 'Private page — only you and the people listed here can open it.']
+      ? [icon('lock', 15), t('Private page — only you and the people listed here can open it.')]
       : [
           icon('users', 15),
-          `Everyone in ${workspace.name} (${workspace.member_count} member${workspace.member_count === 1 ? '' : 's'}) can open this page.`,
+          t(
+            workspace.member_count === 1
+              ? 'Everyone in {name} ({count} member) can open this page.'
+              : 'Everyone in {name} ({count} members) can open this page.',
+            { name: workspace.name, count: workspace.member_count },
+          ),
         ];
 
   replace(
     body,
     data.can_manage
       ? [h('div', { class: 'share-add' }, input, newRole), suggestions]
-      : h('p', { class: 'settings-desc' }, 'Only the page owner can change who has access.'),
+      : h('p', { class: 'settings-desc' }, t('Only the page owner can change who has access.')),
     list,
     h('div', { class: 'share-note' }, note),
     h(
       'p',
       { class: 'field-hint', style: 'margin-top: 8px' },
-      'Access also applies to all pages nested inside this one.',
+      t('Access also applies to all pages nested inside this one.'),
     ),
   );
   render();

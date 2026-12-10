@@ -8,6 +8,7 @@ import { icon } from '../../lib/icons.js';
 import { openPopover } from '../../lib/popover.js';
 import { insertBlockNode } from '../url-prompt.js';
 import { appContext } from './app-context.js';
+import { t } from '../../lib/i18n.js';
 
 export const DatabaseBlock = Node.create({
   name: 'database',
@@ -43,7 +44,7 @@ export const DatabaseBlock = Node.create({
       const mounted = mountDatabase
         ? mountDatabase({ container: dom, databaseId: node.attrs.pageId, inline: true })
         : null;
-      if (!mounted) dom.append(h('div', { class: 'db-missing' }, 'Database'));
+      if (!mounted) dom.append(h('div', { class: 'db-missing' }, t('Database')));
       return {
         dom,
         update: (updated) => updated.type === node.type && updated.attrs.pageId === node.attrs.pageId,
@@ -84,7 +85,7 @@ export function insertLinkedDatabase(editor) {
     .listPages()
     .filter((page) => page.kind === 'database')
     .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-  const search = h('input', { class: 'input', type: 'text', placeholder: 'Search databases…', 'aria-label': 'Search databases' });
+  const search = h('input', { class: 'input', type: 'text', placeholder: t('Search databases…'), 'aria-label': t('Search databases') });
   const list = h('div', { class: 'db-link-list', role: 'listbox' });
   let active = 0;
   let shown = [];
@@ -96,7 +97,7 @@ export function insertLinkedDatabase(editor) {
   };
   const where = (page) => {
     const parent = page.parent_id ? context.getPage(page.parent_id) : null;
-    return parent ? `in ${parent.title || 'Untitled'}` : '';
+    return parent ? t('in {parent}', { parent: parent.title || t('Untitled') }) : '';
   };
   function draw() {
     const needle = search.value.trim().toLowerCase();
@@ -113,10 +114,10 @@ export function insertLinkedDatabase(editor) {
                 onclick: () => choose(page),
               },
               page.icon ? h('span', { class: 'menu-emoji' }, page.icon) : icon('database', 16),
-              h('span', { class: 'menu-label' }, page.title || 'Untitled', h('span', { class: 'menu-description' }, where(page))),
+              h('span', { class: 'menu-label' }, page.title || t('Untitled'), h('span', { class: 'menu-description' }, where(page))),
             ),
           )
-        : [h('div', { class: 'db-link-empty' }, databases.length ? 'No database with that name.' : 'There are no databases yet. Create one with /database.')]),
+        : [h('div', { class: 'db-link-empty' }, databases.length ? t('No database with that name.') : t('There are no databases yet. Create one with /database.'))]),
     );
     list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
   }

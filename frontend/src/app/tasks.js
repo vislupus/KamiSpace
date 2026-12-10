@@ -6,13 +6,14 @@ import { icon } from '../lib/icons.js';
 import { toastError } from '../lib/toast.js';
 import { pagePath } from './router.js';
 import { emit, setOpenTasks } from './store.js';
+import { t } from '../lib/i18n.js';
 
 const todayIso = () => now().date;
 const formatDue = formatDate;
 
 export function mountTasks({ container, topbar }) {
   document.title = 'My tasks · KamiSpace';
-  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, 'My tasks')));
+  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, t('My tasks'))));
   let destroyed = false;
   let showDone = false;
   const list = h('div');
@@ -35,8 +36,8 @@ export function mountTasks({ container, topbar }) {
           'div',
           { class: 'empty' },
           icon('tasks', 28),
-          h('div', { class: 'empty-title' }, 'Nothing assigned to you'),
-          h('div', null, 'Tasks appear here when someone assigns a to-do item to you.'),
+          h('div', { class: 'empty-title' }, t('Nothing assigned to you')),
+          h('div', null, t('Tasks appear here when someone assigns a to-do item to you.')),
         ),
       );
       return;
@@ -49,8 +50,8 @@ export function mountTasks({ container, topbar }) {
           type: 'checkbox',
           checked: task.checked,
           disabled: !task.can_toggle,
-          title: task.can_toggle ? '' : 'The page is locked',
-          'aria-label': task.text || 'Task',
+          title: task.can_toggle ? '' : t('The page is locked'),
+          'aria-label': task.text || t('Task'),
         });
         box.addEventListener('change', async () => {
           box.disabled = true;
@@ -64,7 +65,7 @@ export function mountTasks({ container, topbar }) {
           } catch (error) {
             box.checked = !box.checked;
             box.disabled = false;
-            toastError(error, 'Could not update the task');
+            toastError(error, t('Could not update the task'));
           }
         });
         const overdue = task.due && !task.checked && task.due < today;
@@ -75,18 +76,18 @@ export function mountTasks({ container, topbar }) {
           h(
             'div',
             { class: 'list-main' },
-            h('div', { class: 'list-title' }, task.text || 'Untitled task'),
+            h('div', { class: 'list-title' }, task.text || t('Untitled task')),
             task.can_open
               ? h(
                   'a',
                   { class: 'list-sub task-page', href: pagePath(task.page_id), dataset: { link: '' } },
                   task.page_icon ? `${task.page_icon} ` : '',
-                  task.page_title || 'Untitled',
+                  task.page_title || t('Untitled'),
                 )
               : h(
                   'span',
-                  { class: 'list-sub task-page', title: 'Ask for the page to be shared with you to read more' },
-                  'On a page that is not shared with you',
+                  { class: 'list-sub task-page', title: t('Ask for the page to be shared with you to read more') },
+                  t('On a page that is not shared with you'),
                 ),
           ),
           task.due
@@ -115,8 +116,8 @@ export function mountTasks({ container, topbar }) {
       h(
         'div',
         { class: 'listing-head' },
-        h('h1', null, 'My tasks'),
-        h('label', { class: 'checkbox' }, doneToggle, 'Show completed'),
+        h('h1', null, t('My tasks')),
+        h('label', { class: 'checkbox' }, doneToggle, t('Show completed')),
       ),
       h(
         'div',
@@ -125,13 +126,13 @@ export function mountTasks({ container, topbar }) {
         h(
           'span',
           null,
-          'To give someone a task: add a to-do item on any page (type ',
+          t('To give someone a task: add a to-do item on any page (type '),
           h('span', { class: 'kbd' }, '[]'),
-          ' or ',
+          t(' or '),
           h('span', { class: 'kbd' }, '/todo'),
-          ') and type ',
+          t(') and type '),
           h('span', { class: 'kbd' }, '@name'),
-          ' in it, or use the person button on its right. The next items you add with Enter go to the same person; select several items to assign them together, or pick “Assign all in this list”. The person sees the task here and can tick it off, even if the page itself is not shared with them.',
+          t(' in it, or use the person button on its right. The next items you add with Enter go to the same person; select several items to assign them together, or pick “Assign all in this list”. The person sees the task here and can tick it off, even if the page itself is not shared with them.'),
         ),
       ),
       list,

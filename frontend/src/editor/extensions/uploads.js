@@ -5,6 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { toast } from '../../lib/toast.js';
 import { fileExtension, formatBytes } from '../../lib/util.js';
+import { t } from '../../lib/i18n.js';
 
 const key = new PluginKey('uploads');
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
@@ -16,7 +17,7 @@ function placeholderElement(name) {
   const spinner = document.createElement('span');
   spinner.className = 'upload-spinner';
   const label = document.createElement('span');
-  label.textContent = `Uploading ${name}…`;
+  label.textContent = t('Uploading {name}…', { name });
   el.append(spinner, label);
   return el;
 }
@@ -33,10 +34,10 @@ function options(editor) {
 function validate(file, limits) {
   const extension = fileExtension(file.name);
   if (limits.upload_extensions?.length && !limits.upload_extensions.includes(extension)) {
-    return `“${file.name}”: this file type is not supported`;
+    return t('“{name}”: this file type is not supported', { name: file.name });
   }
   if (limits.max_upload_bytes && file.size > limits.max_upload_bytes) {
-    return `“${file.name}” is larger than ${formatBytes(limits.max_upload_bytes)}`;
+    return t('“{name}” is larger than {value}', { name: file.name, value: formatBytes(limits.max_upload_bytes) });
   }
   return null;
 }
@@ -101,7 +102,7 @@ export function uploadFiles(editor, files, pos = null) {
       },
       (error) => {
         if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, { remove: { id } }));
-        toast(error?.message || `Could not upload “${file.name}”`, { type: 'error' });
+        toast(error?.message || t('Could not upload “{name}”', { name: file.name }), { type: 'error' });
       },
     );
   }
@@ -138,7 +139,7 @@ export const Uploads = Extension.create({
     return {
       /** (file: File) => Promise<{ id, name, mime, kind, size }> */
       upload: async () => {
-        throw new Error('Uploads are not configured');
+        throw new Error(t('Uploads are not configured'));
       },
       limits: { max_upload_bytes: 0, upload_extensions: [] },
     };

@@ -4,6 +4,7 @@ import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
 import { clamp } from '../../lib/util.js';
 import { deleteBlock } from '../block-ops.js';
+import { t } from '../../lib/i18n.js';
 
 const FILE_URL = /\/api\/files\/([0-9a-f]{32})/;
 const ALIGNMENTS = ['left', 'center', 'right'];
@@ -17,7 +18,7 @@ export function fileUrl(attachmentId) {
 export function openLightbox(src, alt = '') {
   const overlay = h(
     'div',
-    { class: 'lightbox', role: 'dialog', 'aria-label': 'Image', tabIndex: -1 },
+    { class: 'lightbox', role: 'dialog', 'aria-label': t('Image'), tabIndex: -1 },
     h('img', { src, alt }),
   );
   const close = () => {
@@ -162,9 +163,9 @@ export const ImageBlock = Node.create({
           input = h('input', {
             class: 'image-caption-input',
             type: 'text',
-            placeholder: 'Write a caption…',
+            placeholder: t('Write a caption…'),
             maxLength: 500,
-            'aria-label': 'Caption',
+            'aria-label': t('Caption'),
           });
           const commit = () => {
             captionOpen = false;
@@ -200,12 +201,12 @@ export const ImageBlock = Node.create({
       const tools = h('div', { class: 'image-tools' });
       if (editable) {
         tools.append(
-          tool('Caption', 'caption', () => {
+          tool(t('Caption'), 'caption', () => {
             captionOpen = true;
             renderCaption();
             captionSlot.querySelector('input')?.focus();
           }),
-          tool('Align', 'align', (_event, button) => {
+          tool(t('Align'), 'align', (_event, button) => {
             openMenu({
               anchor: button,
               placement: 'bottom-end',
@@ -219,7 +220,7 @@ export const ImageBlock = Node.create({
         );
       }
       tools.append(
-        tool('View original', 'maximize', () =>
+        tool(t('View original'), 'maximize', () =>
           openLightbox(fileUrl(current.attrs.attachmentId), current.attrs.alt || ''),
         ),
         h(
@@ -228,22 +229,22 @@ export const ImageBlock = Node.create({
             class: 'image-tool',
             href: `${fileUrl(current.attrs.attachmentId)}?download=1`,
             download: current.attrs.alt || 'image',
-            title: 'Download',
-            'aria-label': 'Download',
+            title: t('Download'),
+            'aria-label': t('Download'),
           },
           icon('download', 15),
         ),
       );
       if (editable) {
         tools.append(
-          tool('More', 'more', (_event, button) => {
+          tool(t('More'), 'more', (_event, button) => {
             openMenu({
               anchor: button,
               placement: 'bottom-end',
               items: [
                 upload
                   ? {
-                      label: 'Replace…',
+                      label: t('Replace…'),
                       icon: 'image',
                       onSelect: () => {
                         const input = h('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.gif' });
@@ -264,14 +265,14 @@ export const ImageBlock = Node.create({
                     }
                   : null,
                 {
-                  label: 'Original size',
+                  label: t('Original size'),
                   icon: 'restore',
                   disabled: !current.attrs.width,
                   onSelect: () => setAttributes({ width: null }),
                 },
                 { separator: true },
                 {
-                  label: 'Delete',
+                  label: t('Delete'),
                   icon: 'trash-2',
                   danger: true,
                   onSelect: () => deleteBlock(editor, getPos()),
@@ -287,7 +288,7 @@ export const ImageBlock = Node.create({
       const addHandle = (side) => {
         const handle = h('div', {
           class: `image-handle image-handle-${side}`,
-          title: 'Drag to resize',
+          title: t('Drag to resize'),
           'aria-hidden': 'true',
         });
         handle.addEventListener('pointerdown', (event) => {

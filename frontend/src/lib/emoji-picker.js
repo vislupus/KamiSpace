@@ -7,6 +7,7 @@ import { prepareEmoji, searchEmoji } from './emoji-search.js';
 import { supportedEmoji } from './emoji-support.js';
 import { openPopover } from './popover.js';
 import { storageGet, storageSet } from './util.js';
+import { t } from './i18n.js';
 
 const RECENT_KEY = 'kamispace-emoji-recent';
 const RECENT_MAX = 27;
@@ -51,13 +52,13 @@ export function openEmojiPicker({ anchor, current = null, onPick, placement = 'b
   const search = h('input', {
     class: 'input emoji-search',
     type: 'text',
-    placeholder: 'Search: heart, rocket, сърце…',
-    'aria-label': 'Search emoji',
+    placeholder: t('Search: heart, rocket, сърце…'),
+    'aria-label': t('Search emoji'),
     autocomplete: 'off',
     spellcheck: false,
   });
   const tabs = h('div', { class: 'emoji-tabs', role: 'tablist' });
-  const body = h('div', { class: 'emoji-body' }, h('div', { class: 'emoji-note' }, 'Loading…'));
+  const body = h('div', { class: 'emoji-body' }, h('div', { class: 'emoji-note' }, t('Loading…')));
   const status = h('div', { class: 'emoji-status' }, ' ');
 
   const pick = (value) => {
@@ -79,8 +80,8 @@ export function openEmojiPicker({ anchor, current = null, onPick, placement = 'b
       .filter(Boolean);
     tabs.hidden = false;
     body.replaceChildren(
-      ...(recent.length ? [section('Recent', recent)] : []),
-      ...data.groups.map((group, index) => section(group.name, group.items, index)),
+      ...(recent.length ? [section(t('Recent'), recent)] : []),
+      ...data.groups.map((group, index) => section(t(group.name), group.items, index)),
     );
     body.scrollTop = 0;
   }
@@ -90,8 +91,8 @@ export function openEmojiPicker({ anchor, current = null, onPick, placement = 'b
     tabs.hidden = true;
     body.replaceChildren(
       found.length
-        ? section(`${found.length === 90 ? 'Best matches' : `${found.length} found`}`, found)
-        : h('div', { class: 'emoji-note' }, `Nothing found for “${query.trim()}”. Try another word, in English or Bulgarian.`),
+        ? section(found.length === 90 ? t('Best matches') : t('{count} found', { count: found.length }), found)
+        : h('div', { class: 'emoji-note' }, t('Nothing found for “{value}”. Try another word, in English or Bulgarian.', { value: query.trim() })),
     );
     body.scrollTop = 0;
   }
@@ -151,7 +152,7 @@ export function openEmojiPicker({ anchor, current = null, onPick, placement = 'b
       'div',
       { class: 'emoji-top' },
       search,
-      current ? h('button', { class: 'button button-small', type: 'button', onclick: () => pick(null) }, 'Remove') : null,
+      current ? h('button', { class: 'button button-small', type: 'button', onclick: () => pick(null) }, t('Remove')) : null,
     ),
     tabs,
     body,
@@ -171,8 +172,8 @@ export function openEmojiPicker({ anchor, current = null, onPick, placement = 'b
               class: 'emoji-tab',
               type: 'button',
               role: 'tab',
-              title: group.name,
-              'aria-label': group.name,
+              title: t(group.name),
+              'aria-label': t(group.name),
               onclick: () => body.querySelector(`[data-group="${index}"]`)?.scrollIntoView({ block: 'start' }),
             },
             group.sample,
@@ -182,7 +183,7 @@ export function openEmojiPicker({ anchor, current = null, onPick, placement = 'b
       refresh();
     },
     () => {
-      body.replaceChildren(h('div', { class: 'emoji-note' }, 'The emoji could not be loaded.'));
+      body.replaceChildren(h('div', { class: 'emoji-note' }, t('The emoji could not be loaded.')));
     },
   );
   return popover;

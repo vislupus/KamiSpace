@@ -6,15 +6,16 @@ import { createPage } from './actions.js';
 import { importMarkdown } from './import.js';
 import { pagePath } from './router.js';
 import { ancestorsOf, isFavorite, on, pageTitle, personalWorkspace, store } from './store.js';
+import { plural, t } from '../lib/i18n.js';
 
 const SORTS = {
-  updated: { label: 'Last edited', compare: (a, b) => b.updated_at.localeCompare(a.updated_at) },
-  title: { label: 'Title', compare: (a, b) => pageTitle(a).localeCompare(pageTitle(b)) },
+  updated: { label: t('Last edited'), compare: (a, b) => b.updated_at.localeCompare(a.updated_at) },
+  title: { label: t('Title'), compare: (a, b) => pageTitle(a).localeCompare(pageTitle(b)) },
 };
 
 export function mountLibrary({ container, topbar }) {
   document.title = 'Library · KamiSpace';
-  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, 'Library')));
+  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, t('Library'))));
 
   let filter = 'all';
   let sort = 'updated';
@@ -22,13 +23,13 @@ export function mountLibrary({ container, topbar }) {
   const search = h('input', {
     class: 'input',
     type: 'search',
-    placeholder: 'Filter by title…',
-    'aria-label': 'Filter pages',
+    placeholder: t('Filter by title…'),
+    'aria-label': t('Filter pages'),
   });
-  const filters = h('div', { class: 'segmented library-filters', role: 'group', 'aria-label': 'Show' });
+  const filters = h('div', { class: 'segmented library-filters', role: 'group', 'aria-label': t('Show') });
   const sortSelect = h(
     'select',
-    { class: 'select', 'aria-label': 'Sort by' },
+    { class: 'select', 'aria-label': t('Sort by') },
     Object.entries(SORTS).map(([value, entry]) => h('option', { value }, entry.label)),
   );
   const list = h('div', { class: 'library-list' });
@@ -37,9 +38,9 @@ export function mountLibrary({ container, topbar }) {
   function locationOf(page) {
     const workspace = store.workspaces.find((entry) => entry.id === page.workspace_id);
     const root = page.shared
-      ? 'Shared with me'
+      ? t('Shared with me')
       : workspace?.kind === 'personal'
-        ? 'Private'
+        ? t('Private')
         : (workspace?.name ?? '');
     return [root, ...ancestorsOf(page.id).map(pageTitle)].join(' / ');
   }
@@ -54,13 +55,13 @@ export function mountLibrary({ container, topbar }) {
 
   function renderFilters() {
     const options = [
-      ['all', 'All'],
+      ['all', t('All')],
       ...store.workspaces.map((workspace) => [
         String(workspace.id),
-        workspace.kind === 'personal' ? 'Private' : workspace.name,
+        workspace.kind === 'personal' ? t('Private') : workspace.name,
       ]),
-      ['shared', 'Shared with me'],
-      ['favorites', 'Favorites'],
+      ['shared', t('Shared with me')],
+      ['favorites', t('Favorites')],
     ];
     replace(
       filters,
@@ -88,7 +89,7 @@ export function mountLibrary({ container, topbar }) {
       .filter((page) => !page.is_row)
       .filter(matches)
       .sort(SORTS[sort].compare);
-    count.textContent = `${pages.length} page${pages.length === 1 ? '' : 's'}`;
+    count.textContent = plural(pages.length, '{count} page', '{count} pages');
     if (!pages.length) {
       replace(
         list,
@@ -96,8 +97,8 @@ export function mountLibrary({ container, topbar }) {
           'div',
           { class: 'empty' },
           icon('library', 28),
-          h('div', { class: 'empty-title' }, store.pages.size ? 'No pages match' : 'No pages yet'),
-          h('div', null, store.pages.size ? 'Try another filter.' : 'Create your first page to fill the library.'),
+          h('div', { class: 'empty-title' }, store.pages.size ? t('No pages match') : t('No pages yet')),
+          h('div', null, store.pages.size ? t('Try another filter.') : t('Create your first page to fill the library.')),
         ),
       );
       return;
@@ -139,7 +140,7 @@ export function mountLibrary({ container, topbar }) {
       h(
         'div',
         { class: 'listing-head' },
-        h('h1', null, 'Library'),
+        h('h1', null, t('Library')),
         h(
           'button',
           {
@@ -148,7 +149,7 @@ export function mountLibrary({ container, topbar }) {
             onclick: () => importMarkdown({ workspaceId: personalWorkspace()?.id }),
           },
           icon('file-up', 14),
-          'Import Markdown',
+          t('Import Markdown'),
         ),
         h(
           'button',
@@ -158,10 +159,10 @@ export function mountLibrary({ container, topbar }) {
             onclick: () => createPage({ workspaceId: personalWorkspace()?.id }),
           },
           icon('plus', 14),
-          'New page',
+          t('New page'),
         ),
       ),
-      h('p', { class: 'settings-desc' }, 'Every page you can open: your private pages, team workspaces and pages shared with you.'),
+      h('p', { class: 'settings-desc' }, t('Every page you can open: your private pages, team workspaces and pages shared with you.')),
       h('div', { class: 'library-toolbar' }, search, sortSelect, count),
       filters,
       list,

@@ -37,7 +37,7 @@ async function guarded(action, errorBox) {
 // -- Account -----------------------------------------------------------------
 
 function accountPane(pane) {
-  const username = field('Username', {
+  const username = field(t('Username'), {
     value: store.user.username,
     maxLength: 64,
     required: true,
@@ -60,7 +60,7 @@ function accountPane(pane) {
           store.user = user;
           username.input.value = user.username;
           await refreshTree();
-          toast('Username changed', { type: 'success', duration: 2500 });
+          toast(t('Username changed'), { type: 'success', duration: 2500 });
         }
       },
     },
@@ -68,14 +68,14 @@ function accountPane(pane) {
     h(
       'span',
       { class: 'field-hint' },
-      'This is the name you sign in with and the name others see. Letters, digits, dots, dashes and underscores.',
+      t('This is the name you sign in with and the name others see. Letters, digits, dots, dashes and underscores.'),
     ),
     profileError,
-    h('div', null, h('button', { class: 'button button-primary', type: 'submit' }, 'Save')),
+    h('div', null, h('button', { class: 'button button-primary', type: 'submit' }, t('Save'))),
   );
 
-  const current = field('Current password', { type: 'password', autocomplete: 'current-password', required: true });
-  const next = field('New password', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 });
+  const current = field(t('Current password'), { type: 'password', autocomplete: 'current-password', required: true });
+  const next = field(t('New password'), { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 });
   const passwordError = formError();
   const password = h(
     'form',
@@ -94,16 +94,16 @@ function accountPane(pane) {
         if (ok) {
           current.input.value = '';
           next.input.value = '';
-          toast('Password changed. Other devices were signed out.', { type: 'success' });
+          toast(t('Password changed. Other devices were signed out.'), { type: 'success' });
           loadSessions();
         }
       },
     },
     current.el,
     next.el,
-    h('span', { class: 'field-hint' }, 'At least 8 characters. Changing it signs out your other devices.'),
+    h('span', { class: 'field-hint' }, t('At least 8 characters. Changing it signs out your other devices.')),
     passwordError,
-    h('div', null, h('button', { class: 'button', type: 'submit' }, 'Change password')),
+    h('div', null, h('button', { class: 'button', type: 'submit' }, t('Change password'))),
   );
 
   const sessions = h('div');
@@ -123,10 +123,10 @@ function accountPane(pane) {
             h(
               'div',
               { class: 'list-title' },
-              session.user_agent ? describeAgent(session.user_agent) : 'Unknown device',
-              session.current ? h('span', { class: 'badge badge-accent', style: 'margin-left: 8px' }, 'This device') : null,
+              session.user_agent ? describeAgent(session.user_agent) : t('Unknown device'),
+              session.current ? h('span', { class: 'badge badge-accent', style: 'margin-left: 8px' }, t('This device')) : null,
             ),
-            h('div', { class: 'list-sub' }, `${session.ip ?? ''} · active ${timeAgo(session.last_seen_at)}`),
+            h('div', { class: 'list-sub' }, t('{value} · active {value2}', { value: session.ip ?? '', value2: timeAgo(session.last_seen_at) })),
           ),
           session.current
             ? null
@@ -140,7 +140,7 @@ function accountPane(pane) {
                     loadSessions();
                   },
                 },
-                'Sign out',
+                t('Sign out'),
               ),
         ),
       ),
@@ -149,11 +149,11 @@ function accountPane(pane) {
 
   replace(
     pane,
-    h('h3', null, 'Username'),
+    h('h3', null, t('Username')),
     profile,
-    h('h3', null, 'Password'),
+    h('h3', null, t('Password')),
     password,
-    h('h3', null, 'Signed-in devices'),
+    h('h3', null, t('Signed-in devices')),
     sessions,
   );
   loadSessions();
@@ -168,7 +168,7 @@ function describeAgent(agent) {
         ? 'Chrome'
         : /Safari\//.test(agent)
           ? 'Safari'
-          : 'Browser';
+          : t('Browser');
   const system = /Windows/.test(agent)
     ? 'Windows'
     : /Mac OS X/.test(agent)
@@ -187,11 +187,11 @@ function describeAgent(agent) {
 
 function appearancePane(pane) {
   const options = [
-    ['light', 'Light', 'sun'],
-    ['dark', 'Dark', 'moon'],
-    ['system', 'System', 'monitor'],
+    ['light', t('Light'), 'sun'],
+    ['dark', t('Dark'), 'moon'],
+    ['system', t('System'), 'monitor'],
   ];
-  const group = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Theme' });
+  const group = h('div', { class: 'segmented', role: 'group', 'aria-label': t('Theme') });
   const render = () => {
     replace(
       group,
@@ -215,8 +215,8 @@ function appearancePane(pane) {
   render();
   replace(
     pane,
-    h('h3', null, 'Theme'),
-    h('p', { class: 'settings-desc' }, 'Choose how KamiSpace looks on this device.'),
+    h('h3', null, t('Theme')),
+    h('p', { class: 'settings-desc' }, t('Choose how KamiSpace looks on this device.')),
     group,
   );
 }
@@ -331,7 +331,7 @@ function languagePane(pane) {
 // -- Workspaces --------------------------------------------------------------
 
 function memberPicker(onPick, excluded) {
-  const input = h('input', { class: 'input', placeholder: 'Add a member by name…', autocomplete: 'off' });
+  const input = h('input', { class: 'input', placeholder: t('Add a member by name…'), autocomplete: 'off' });
   const suggestions = h('div', { class: 'share-suggestions' });
   const lookup = debounce(async (query) => {
     if (!query) {
@@ -361,7 +361,7 @@ function memberPicker(onPick, excluded) {
               h('span', { class: 'menu-label' }, user.username),
             ),
           )
-        : h('div', { class: 'palette-empty' }, 'No matching people'),
+        : h('div', { class: 'palette-empty' }, t('No matching people')),
     );
   }, 150);
   input.addEventListener('input', () => lookup(input.value.trim()));
@@ -394,7 +394,7 @@ function workspacesPane(pane) {
                   'div',
                   { class: 'list-sub' },
                   [
-                    workspace.role ? `You are ${workspace.role}` : 'You are not a member',
+                    workspace.role ? t('You are {role}', { role: t(workspace.role) }) : t('You are not a member'),
                     workspace.member_count !== undefined
                       ? `${workspace.member_count} member${workspace.member_count === 1 ? '' : 's'}`
                       : null,
@@ -406,7 +406,7 @@ function workspacesPane(pane) {
               h(
                 'button',
                 { class: 'button button-small', type: 'button', onclick: () => openWorkspace(workspace) },
-                workspace.role === 'owner' || isAdmin ? 'Manage' : 'Members',
+                workspace.role === 'owner' || isAdmin ? t('Manage') : t('Members'),
               ),
             ),
           )
@@ -414,13 +414,13 @@ function workspacesPane(pane) {
             'div',
             { class: 'empty' },
             icon('users', 26),
-            h('div', { class: 'empty-title' }, 'No team workspaces yet'),
+            h('div', { class: 'empty-title' }, t('No team workspaces yet')),
             h(
               'div',
               null,
               isAdmin
-                ? 'Create one to share a space with your colleagues.'
-                : 'An administrator can create one and add you to it.',
+                ? t('Create one to share a space with your colleagues.')
+                : t('An administrator can create one and add you to it.'),
             ),
           ),
     );
@@ -449,10 +449,10 @@ function workspacesPane(pane) {
         current.map((member) => {
           const select = h(
             'select',
-            { class: 'select', disabled: !canManage, 'aria-label': `Role of ${member.username}` },
-            h('option', { value: 'viewer' }, 'Viewer'),
-            h('option', { value: 'editor' }, 'Editor'),
-            h('option', { value: 'owner' }, 'Owner'),
+            { class: 'select', disabled: !canManage, 'aria-label': t('Role of {username}', { username: member.username }) },
+            h('option', { value: 'viewer' }, t('Viewer')),
+            h('option', { value: 'editor' }, t('Editor')),
+            h('option', { value: 'owner' }, t('Owner')),
           );
           select.value = member.role;
           select.addEventListener('change', () =>
@@ -469,7 +469,7 @@ function workspacesPane(pane) {
               'div',
               { class: 'list-main' },
               h('div', { class: 'list-title' }, member.username),
-              member.is_active ? null : h('div', { class: 'list-sub' }, 'deactivated'),
+              member.is_active ? null : h('div', { class: 'list-sub' }, t('deactivated')),
             ),
             select,
             canManage
@@ -478,8 +478,8 @@ function workspacesPane(pane) {
                   {
                     class: 'icon-button',
                     type: 'button',
-                    title: 'Remove from workspace',
-                    'aria-label': `Remove ${member.username}`,
+                    title: t('Remove from workspace'),
+                    'aria-label': t('Remove {username}', { username: member.username }),
                     onclick: () =>
                       apply(() => api.delete(`/api/workspaces/${workspace.id}/members/${member.user_id}`)),
                   },
@@ -497,7 +497,7 @@ function workspacesPane(pane) {
       h(
         'p',
         { class: 'settings-desc' },
-        'Owners manage members and every page. Editors create and edit pages. Viewers can only read.',
+        t('Owners manage members and every page. Editors create and edit pages. Viewers can only read.'),
       ),
       canManage
         ? memberPicker(
@@ -517,7 +517,7 @@ function workspacesPane(pane) {
                 class: 'button button-small',
                 type: 'button',
                 onclick: async () => {
-                  const name = await promptDialog({ title: 'Rename workspace', value: workspace.name });
+                  const name = await promptDialog({ title: t('Rename workspace'), value: workspace.name });
                   if (!name) return;
                   const updated = await guarded(() => api.patch(`/api/workspaces/${workspace.id}`, { name }));
                   if (updated) {
@@ -528,7 +528,7 @@ function workspacesPane(pane) {
                   }
                 },
               },
-              'Rename',
+              t('Rename'),
             ),
             h(
               'button',
@@ -537,9 +537,9 @@ function workspacesPane(pane) {
                 type: 'button',
                 onclick: async () => {
                   const confirmed = await confirmDialog({
-                    title: `Delete “${workspace.name}”?`,
-                    message: 'All pages, versions and files in this workspace will be deleted permanently for every member. This cannot be undone.',
-                    confirmLabel: 'Delete workspace',
+                    title: t('Delete “{name}”?', { name: workspace.name }),
+                    message: t('All pages, versions and files in this workspace will be deleted permanently for every member. This cannot be undone.'),
+                    confirmLabel: t('Delete workspace'),
                     danger: true,
                   });
                   if (!confirmed) return;
@@ -551,7 +551,7 @@ function workspacesPane(pane) {
                   }
                 },
               },
-              'Delete workspace',
+              t('Delete workspace'),
             ),
           )
         : null,
@@ -564,7 +564,7 @@ function workspacesPane(pane) {
     h(
       'div',
       { class: 'settings-toolbar' },
-      h('h3', null, 'Team workspaces'),
+      h('h3', null, t('Team workspaces')),
       isAdmin
         ? h(
             'button',
@@ -573,10 +573,10 @@ function workspacesPane(pane) {
               type: 'button',
               onclick: async () => {
                 const name = await promptDialog({
-                  title: 'New team workspace',
-                  label: 'Name',
-                  placeholder: 'e.g. Engineering',
-                  confirmLabel: 'Create',
+                  title: t('New team workspace'),
+                  label: t('Name'),
+                  placeholder: t('e.g. Engineering'),
+                  confirmLabel: t('Create'),
                 });
                 if (!name) return;
                 const created = await guarded(() => api.post('/api/workspaces', { name }));
@@ -588,14 +588,14 @@ function workspacesPane(pane) {
               },
             },
             icon('plus', 14),
-            'New workspace',
+            t('New workspace'),
           )
         : null,
     ),
     h(
       'p',
       { class: 'settings-desc' },
-      'A team workspace is a shared space: every member can open its pages. Your Private section is only ever visible to you.',
+      t('A team workspace is a shared space: every member can open its pages. Your Private section is only ever visible to you.'),
     ),
     list,
     detail,
@@ -623,7 +623,7 @@ function usersPane(pane) {
       h(
         'table',
         { class: 'table' },
-        h('thead', null, h('tr', null, ['Username', 'Role', 'Last sign-in', ''].map((t) => h('th', null, t)))),
+        h('thead', null, h('tr', null, [t('Username'), t('Role'), t('Last sign-in'), ''].map((text) => h('th', null, text)))),
         h(
           'tbody',
           null,
@@ -636,10 +636,10 @@ function usersPane(pane) {
                 'td',
                 null,
                 user.is_active
-                  ? h('span', { class: `badge${user.is_admin ? ' badge-accent' : ''}` }, user.is_admin ? 'Administrator' : 'Member')
-                  : h('span', { class: 'badge' }, 'Deactivated'),
+                  ? h('span', { class: `badge${user.is_admin ? ' badge-accent' : ''}` }, user.is_admin ? t('Administrator') : t('Member'))
+                  : h('span', { class: 'badge' }, t('Deactivated')),
               ),
-              h('td', { class: 'muted' }, user.last_login_at ? timeAgo(user.last_login_at) : 'Never'),
+              h('td', { class: 'muted' }, user.last_login_at ? timeAgo(user.last_login_at) : t('Never')),
               h('td', { class: 'is-actions' }, userActions(user)),
             ),
           ),
@@ -657,8 +657,8 @@ function usersPane(pane) {
               h(
                 'div',
                 { class: 'list-main' },
-                h('div', { class: 'list-title' }, 'Invitation link'),
-                h('div', { class: 'list-sub' }, `Expires ${formatDate(invite.expires_at)}${invite.is_admin ? ' · administrator' : ''}`),
+                h('div', { class: 'list-title' }, t('Invitation link')),
+                h('div', { class: 'list-sub' }, t('Expires {value}{value2}', { value: formatDate(invite.expires_at), value2: invite.is_admin ? t(' · administrator') : '' })),
               ),
               h(
                 'button',
@@ -670,11 +670,11 @@ function usersPane(pane) {
                     load();
                   },
                 },
-                'Revoke',
+                t('Revoke'),
               ),
             ),
           )
-        : h('div', { class: 'muted' }, 'No pending invitations.'),
+        : h('div', { class: 'muted' }, t('No pending invitations.')),
     );
   }
 
@@ -685,14 +685,14 @@ function usersPane(pane) {
     };
     const resetPassword = async () => {
       const password = await promptDialog({
-        title: `New password for ${user.username}`,
-        label: 'At least 8 characters. They will be signed out everywhere.',
+        title: t('New password for {username}', { username: user.username }),
+        label: t('At least 8 characters. They will be signed out everywhere.'),
         type: 'password',
-        confirmLabel: 'Set password',
+        confirmLabel: t('Set password'),
       });
       if (!password) return;
       const ok = await guarded(() => api.post(`/api/admin/users/${user.id}/password`, { password }));
-      if (ok) toast('Password updated', { type: 'success' });
+      if (ok) toast(t('Password updated'), { type: 'success' });
     };
     // Deleting cannot be undone: what goes with the account is said first,
     // and the name has to be typed.
@@ -772,8 +772,8 @@ function usersPane(pane) {
       {
         class: 'icon-button',
         type: 'button',
-        title: 'Manage user',
-        'aria-label': `Manage ${user.username}`,
+        title: t('Manage user'),
+        'aria-label': t('Manage {username}', { username: user.username }),
         'aria-haspopup': 'menu',
       },
       icon('more', 16),
@@ -784,32 +784,32 @@ function usersPane(pane) {
         placement: 'bottom-end',
         items: [
           {
-            label: 'Change username…',
+            label: t('Change username…'),
             icon: 'pencil',
             onSelect: async () => {
               const name = await promptDialog({
-                title: `New username for ${user.username}`,
+                title: t('New username for {username}', { username: user.username }),
                 value: user.username,
-                confirmLabel: 'Rename',
+                confirmLabel: t('Rename'),
               });
               if (name) patch({ username: name });
             },
           },
-          { label: 'Reset password…', icon: 'key', onSelect: resetPassword },
+          { label: t('Reset password…'), icon: 'key', onSelect: resetPassword },
           {
-            label: user.is_admin ? 'Remove administrator role' : 'Make administrator',
+            label: user.is_admin ? t('Remove administrator role') : t('Make administrator'),
             icon: 'shield',
             onSelect: () => patch({ is_admin: !user.is_admin }),
           },
           { separator: true },
           user.is_active
             ? {
-                label: 'Deactivate account',
+                label: t('Deactivate account'),
                 icon: 'lock',
                 danger: true,
                 onSelect: () => patch({ is_active: false }),
               }
-            : { label: 'Reactivate account', icon: 'check', onSelect: () => patch({ is_active: true }) },
+            : { label: t('Reactivate account'), icon: 'check', onSelect: () => patch({ is_active: true }) },
           user.id === store.user.id
             ? null
             : { label: t('Delete account…'), icon: 'trash-2', danger: true, onSelect: deleteAccount },
@@ -824,7 +824,7 @@ function usersPane(pane) {
     // keyboard. Password managers are told to leave the field alone (they
     // offer their own e-mail addresses and aliases for anything called
     // "username").
-    const username = field('Username', {
+    const username = field(t('Username'), {
       required: true,
       type: 'text',
       name: 'new-account-name',
@@ -837,11 +837,11 @@ function usersPane(pane) {
       'data-protonpass-ignore': 'true',
       'data-form-type': 'other',
     });
-    const password = field('Initial password', { type: 'password', required: true, minLength: 8, autocomplete: 'new-password' });
+    const password = field(t('Initial password'), { type: 'password', required: true, minLength: 8, autocomplete: 'new-password' });
     const admin = h('input', { type: 'checkbox' });
     const error = formError();
     const modal = openModal({
-      title: 'Create user',
+      title: t('Create user'),
       className: 'modal-small',
       content: h(
         'form',
@@ -860,7 +860,7 @@ function usersPane(pane) {
             );
             if (created) {
               modal.close();
-              toast(`Account “${created.username}” created`, { type: 'success' });
+              toast(t('Account “{username}” created', { username: created.username }), { type: 'success' });
               await refreshTree();
               load();
             }
@@ -868,14 +868,14 @@ function usersPane(pane) {
         },
         username.el,
         password.el,
-        h('span', { class: 'field-hint' }, 'Tell them the username and password; they can change both later.'),
-        h('label', { class: 'checkbox' }, admin, 'Administrator'),
+        h('span', { class: 'field-hint' }, t('Tell them the username and password; they can change both later.')),
+        h('label', { class: 'checkbox' }, admin, t('Administrator')),
         error,
         h(
           'div',
           { class: 'modal-actions' },
-          h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, 'Cancel'),
-          h('button', { class: 'button button-primary', type: 'submit' }, 'Create user'),
+          h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, t('Cancel')),
+          h('button', { class: 'button button-primary', type: 'submit' }, t('Create user')),
         ),
       ),
     });
@@ -886,11 +886,11 @@ function usersPane(pane) {
     if (!invite) return;
     load();
     const link = `${location.origin}${invite.path}`;
-    const input = h('input', { class: 'input', value: link, readOnly: true, 'aria-label': 'Invitation link' });
+    const input = h('input', { class: 'input', value: link, readOnly: true, 'aria-label': t('Invitation link') });
     openModal({
-      title: 'Invitation link',
+      title: t('Invitation link'),
       content: [
-        h('p', { class: 'settings-desc' }, 'Send this link to the person you are inviting. They choose their own username and password. It works once, expires in 7 days and is only shown now.'),
+        h('p', { class: 'settings-desc' }, t('Send this link to the person you are inviting. They choose their own username and password. It works once, expires in 7 days and is only shown now.')),
         h(
           'div',
           { class: 'copy-field' },
@@ -902,11 +902,11 @@ function usersPane(pane) {
               type: 'button',
               onclick: async () => {
                 input.select();
-                if (await copyText(link)) toast('Link copied', { type: 'success', duration: 2000 });
+                if (await copyText(link)) toast(t('Link copied'), { type: 'success', duration: 2000 });
               },
             },
             icon('copy', 14),
-            'Copy',
+            t('Copy'),
           ),
         ),
       ],
@@ -923,16 +923,16 @@ function usersPane(pane) {
     h(
       'div',
       { class: 'settings-toolbar' },
-      h('h3', null, 'Users'),
-      h('button', { class: 'button button-small', type: 'button', onclick: createInvite }, icon('link', 14), 'Invite by link'),
-      h('button', { class: 'button button-small button-primary', type: 'button', onclick: openCreateUser }, icon('plus', 14), 'Create user'),
+      h('h3', null, t('Users')),
+      h('button', { class: 'button button-small', type: 'button', onclick: createInvite }, icon('link', 14), t('Invite by link')),
+      h('button', { class: 'button button-small button-primary', type: 'button', onclick: openCreateUser }, icon('plus', 14), t('Create user')),
     ),
     table,
-    h('h3', null, 'Pending invitations'),
+    h('h3', null, t('Pending invitations')),
     invites,
-    h('h3', null, 'Registration'),
-    h('label', { class: 'checkbox' }, registration, 'Allow anyone who can reach this server to create an account'),
-    h('p', { class: 'field-hint', style: 'margin-top: 6px' }, 'Off by default. With it off, new people join through accounts or invitation links you create.'),
+    h('h3', null, t('Registration')),
+    h('label', { class: 'checkbox' }, registration, t('Allow anyone who can reach this server to create an account')),
+    h('p', { class: 'field-hint', style: 'margin-top: 6px' }, t('Off by default. With it off, new people join through accounts or invitation links you create.')),
   );
   load();
 }
@@ -941,7 +941,7 @@ function usersPane(pane) {
 
 function backupsPane(pane) {
   const list = h('div');
-  const create = h('button', { class: 'button button-small button-primary', type: 'button' }, icon('database', 14), 'Create backup');
+  const create = h('button', { class: 'button button-small button-primary', type: 'button' }, icon('database', 14), t('Create backup'));
 
   async function load() {
     const backups = await guarded(() => api.get('/api/admin/backups'));
@@ -964,20 +964,20 @@ function backupsPane(pane) {
                 'a',
                 { class: 'button button-small', href: `/api/admin/backups/${backup.name}`, download: backup.name },
                 icon('download', 14),
-                'Download',
+                t('Download'),
               ),
               h(
                 'button',
                 {
                   class: 'icon-button',
                   type: 'button',
-                  title: 'Delete backup',
+                  title: t('Delete backup'),
                   'aria-label': `Delete ${backup.name}`,
                   onclick: async () => {
                     const confirmed = await confirmDialog({
-                      title: 'Delete this backup?',
-                      message: `${backup.name} will be removed from the server.`,
-                      confirmLabel: 'Delete',
+                      title: t('Delete this backup?'),
+                      message: t('{name} will be removed from the server.', { name: backup.name }),
+                      confirmLabel: t('Delete'),
                       danger: true,
                     });
                     if (!confirmed) return;
@@ -989,7 +989,7 @@ function backupsPane(pane) {
               ),
             ),
           )
-        : h('div', { class: 'empty' }, icon('archive', 26), h('div', { class: 'empty-title' }, 'No backups yet')),
+        : h('div', { class: 'empty' }, icon('archive', 26), h('div', { class: 'empty-title' }, t('No backups yet'))),
     );
   }
 
@@ -998,25 +998,25 @@ function backupsPane(pane) {
     const backup = await guarded(() => api.post('/api/admin/backups'));
     create.disabled = false;
     if (backup) {
-      toast('Backup created', { type: 'success' });
+      toast(t('Backup created'), { type: 'success' });
       load();
     }
   });
 
   replace(
     pane,
-    h('div', { class: 'settings-toolbar' }, h('h3', null, 'Backups'), create),
+    h('div', { class: 'settings-toolbar' }, h('h3', null, t('Backups')), create),
     h(
       'p',
       { class: 'settings-desc' },
-      'A backup contains a consistent copy of the database and every uploaded file. Backups are stored in data/backups on the server; download them to keep a copy elsewhere.',
+      t('A backup contains a consistent copy of the database and every uploaded file. Backups are stored in data/backups on the server; download them to keep a copy elsewhere.'),
     ),
     list,
-    h('h3', null, 'Restoring'),
+    h('h3', null, t('Restoring')),
     h(
       'p',
       { class: 'settings-desc' },
-      'Restoring replaces all current data, so it is done from the command line with the server stopped:',
+      t('Restoring replaces all current data, so it is done from the command line with the server stopped:'),
     ),
     h('div', { class: 'copy-field' }, h('input', { class: 'input', readOnly: true, value: 'uv run python -m app restore <backup-file>' })),
   );
@@ -1029,8 +1029,8 @@ function auditPane(pane) {
   const table = h('div');
   replace(
     pane,
-    h('h3', null, 'Activity log'),
-    h('p', { class: 'settings-desc' }, 'Security-relevant events: sign-ins, sharing, user and workspace changes, backups.'),
+    h('h3', null, t('Activity log')),
+    h('p', { class: 'settings-desc' }, t('Security-relevant events: sign-ins, sharing, user and workspace changes, backups.')),
     table,
   );
   guarded(() => api.get('/api/admin/audit?limit=200')).then((events) => {
@@ -1040,7 +1040,7 @@ function auditPane(pane) {
       h(
         'table',
         { class: 'table' },
-        h('thead', null, h('tr', null, ['When', 'Who', 'Event', 'Details'].map((t) => h('th', null, t)))),
+        h('thead', null, h('tr', null, [t('When'), t('Who'), t('Event'), t('Details')].map((text) => h('th', null, text)))),
         h(
           'tbody',
           null,
@@ -1073,20 +1073,20 @@ function auditPane(pane) {
 
 export function openSettings(initial = 'account') {
   const sections = [
-    { id: 'account', label: 'My account', icon: 'user', render: accountPane },
-    { id: 'appearance', label: 'Appearance', icon: 'sun', render: appearancePane },
-    { id: 'language', label: 'Language & formats', icon: 'languages', render: languagePane },
-    { id: 'workspaces', label: 'Workspaces', icon: 'building', render: workspacesPane },
+    { id: 'account', label: t('My account'), icon: 'user', render: accountPane },
+    { id: 'appearance', label: t('Appearance'), icon: 'sun', render: appearancePane },
+    { id: 'language', label: t('Language & formats'), icon: 'languages', render: languagePane },
+    { id: 'workspaces', label: t('Workspaces'), icon: 'building', render: workspacesPane },
   ];
   if (store.user.is_admin) {
     sections.push(
-      { heading: 'Administration' },
-      { id: 'users', label: 'Users', icon: 'users', render: usersPane },
-      { id: 'backups', label: 'Backups', icon: 'database', render: backupsPane },
-      { id: 'audit', label: 'Activity log', icon: 'shield', render: auditPane },
+      { heading: t('Administration') },
+      { id: 'users', label: t('Users'), icon: 'users', render: usersPane },
+      { id: 'backups', label: t('Backups'), icon: 'database', render: backupsPane },
+      { id: 'audit', label: t('Activity log'), icon: 'shield', render: auditPane },
     );
   }
-  const nav = h('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' });
+  const nav = h('nav', { class: 'settings-nav', 'aria-label': t('Settings sections') });
   const pane = h('div', { class: 'settings-pane' });
 
   function show(id) {
@@ -1115,6 +1115,6 @@ export function openSettings(initial = 'account') {
     section.render(pane);
   }
 
-  openModal({ title: 'Settings', className: 'settings', content: [nav, pane] });
+  openModal({ title: t('Settings'), className: 'settings', content: [nav, pane] });
   show(initial);
 }

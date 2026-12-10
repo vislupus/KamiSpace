@@ -485,3 +485,15 @@ def test_a_form_adds_rows_for_people_who_can_only_view(alice, bob):
     # Without access to the database there is no form.
     alice.delete(f"/api/pages/{database['id']}/shares/{bob.user_id}")
     assert bob.post(answer, json={"title": "x"}).status_code == 404
+
+
+def test_the_sign_in_page_speaks_the_language_last_used_in_the_browser(alice, anon):
+    assert alice.patch("/api/account/prefs", json={"language": "bg"}).status_code == 200
+    assert '<html lang="bg">' in alice.get("/").text
+    assert alice.http.cookies.get("kamispace_lang") == "bg"
+    assert alice.post("/api/auth/logout").status_code in (200, 204)
+    assert '<html lang="bg">' in alice.get("/login").text
+    # A browser that was never used here gets English; a made-up value is ignored.
+    assert '<html lang="en">' in anon.get("/login").text
+    anon.http.cookies.set("kamispace_lang", "xx")
+    assert '<html lang="en">' in anon.get("/login").text

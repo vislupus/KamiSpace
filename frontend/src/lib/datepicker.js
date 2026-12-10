@@ -3,8 +3,6 @@
 // same conventions: weeks start on Monday, dates read DD.MM.YYYY, times use
 // the 24-hour clock, and public holidays are marked.
 import {
-  MONTHS,
-  WEEKDAYS,
   addMonths,
   formatDate,
   holidaysOn,
@@ -15,8 +13,10 @@ import {
   parseTime,
   parts,
 } from './bgcalendar.js';
+import { MONTHS, WEEKDAYS } from './names.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { t } from './i18n.js';
 
 /**
  * A month grid. `selected` is a date or a [from, to] pair.
@@ -39,8 +39,8 @@ export function createMonthPicker({ selected = null, onPick }) {
       'div',
       { class: 'datepicker-head' },
       title,
-      h('button', { class: 'icon-button', type: 'button', title: 'Previous month', 'aria-label': 'Previous month', onclick: step(-1) }, icon('chevron-left', 15)),
-      h('button', { class: 'icon-button', type: 'button', title: 'Next month', 'aria-label': 'Next month', onclick: step(1) }, icon('chevron-right', 15)),
+      h('button', { class: 'icon-button', type: 'button', title: t('Previous month'), 'aria-label': t('Previous month'), onclick: step(-1) }, icon('chevron-left', 15)),
+      h('button', { class: 'icon-button', type: 'button', title: t('Next month'), 'aria-label': t('Next month'), onclick: step(1) }, icon('chevron-right', 15)),
     ),
     grid,
   );
@@ -56,7 +56,7 @@ export function createMonthPicker({ selected = null, onPick }) {
     const { year, month } = parts(cursor);
     title.textContent = `${MONTHS[month - 1]} ${year}`;
     grid.replaceChildren(
-      h('span', { class: 'datepicker-week', title: 'ISO week number' }, 'W'),
+      h('span', { class: 'datepicker-week', title: t('ISO week number') }, 'W'),
       ...WEEKDAYS.map((name, index) => h('span', { class: `datepicker-weekday${index >= 5 ? ' is-weekend' : ''}` }, name.slice(0, 2))),
       ...monthWeeks(year, month).flatMap((week) => [
         h('span', { class: 'datepicker-week' }, String(week.week)),
@@ -103,7 +103,7 @@ export function dateInput({ value = null, label, onChange, onFocus }) {
     class: 'input date-input',
     type: 'text',
     inputMode: 'numeric',
-    placeholder: 'DD.MM.YYYY',
+    placeholder: t('DD.MM.YYYY'),
     value: value ? formatDate(value) : '',
     'aria-label': label,
     autocomplete: 'off',
@@ -148,7 +148,7 @@ export function timeInput({ value = null, label, onChange }) {
     class: 'input time-input',
     type: 'text',
     inputMode: 'numeric',
-    placeholder: 'HH:MM',
+    placeholder: t('HH:MM'),
     value: value ?? '',
     'aria-label': label,
     autocomplete: 'off',

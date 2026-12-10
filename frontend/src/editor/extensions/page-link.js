@@ -15,6 +15,7 @@ import { icon } from '../../lib/icons.js';
 import { insertBlockNode } from '../url-prompt.js';
 import { appContext } from './app-context.js';
 import { createSuggestionRenderer } from './suggestion-menu.js';
+import { t } from '../../lib/i18n.js';
 
 const PAGE_URL = /^\/p\/(\d+)\/?$/;
 
@@ -34,7 +35,7 @@ function linkView({ tag, className }) {
       dom.replaceChildren(
         // A database is linked like any page, and shown as what it is.
         h('span', { class: 'page-link-icon' }, page?.icon || icon(page?.kind === 'database' ? 'database' : 'file-text', 15)),
-        h('span', { class: 'page-link-title' }, page ? page.title || 'Untitled' : 'Page not available'),
+        h('span', { class: 'page-link-title' }, page ? page.title || t('Untitled') : t('Page not available')),
       );
     };
     render();
@@ -234,24 +235,24 @@ function mentionSuggestion(editor, char, pluginKey) {
     },
     render: createSuggestionRenderer({
       className: 'mention-menu',
-      emptyText: 'No pages found',
+      emptyText: t('No pages found'),
       onEscape: (view) => exitSuggestion(view, pluginKey),
       renderItem: (item) =>
         item.kind === 'person'
           ? [
               h('span', { class: 'mention-icon' }, icon('user', 16)),
               h('span', { class: 'slash-title' }, item.user.username),
-              h('span', { class: 'slash-hint' }, 'Assign'),
+              h('span', { class: 'slash-hint' }, t('Assign')),
             ]
           : item.kind === 'create'
           ? [
               h('span', { class: 'mention-icon' }, icon('plus', 16)),
-              h('span', { class: 'slash-title' }, `New sub-page “${item.title}”`),
+              h('span', { class: 'slash-title' }, t('New sub-page “{title}”', { title: item.title })),
             ]
           : [
               h('span', { class: 'mention-icon' }, item.page.icon || icon(item.page.kind === 'database' ? 'database' : 'file-text', 16)),
-              h('span', { class: 'slash-title' }, item.page.title || 'Untitled'),
-              item.page.kind === 'database' ? h('span', { class: 'slash-hint' }, 'Database') : null,
+              h('span', { class: 'slash-title' }, item.page.title || t('Untitled')),
+              item.page.kind === 'database' ? h('span', { class: 'slash-hint' }, t('Database')) : null,
             ],
     }),
   });

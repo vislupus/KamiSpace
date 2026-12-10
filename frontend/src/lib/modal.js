@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { hasOpenPopover } from './popover.js';
+import { t } from './i18n.js';
 
 /** Open modals, bottom to top. Escape closes the topmost one. */
 const stack = [];
@@ -13,7 +14,7 @@ export function openModal({ title, content, className = '', onClose, dismissible
 
   const closeButton = h(
     'button',
-    { class: 'icon-button', type: 'button', 'aria-label': 'Close', onclick: () => close() },
+    { class: 'icon-button', type: 'button', 'aria-label': t('Close'), onclick: () => close() },
     icon('x', 16),
   );
   const dialog = h(
@@ -99,8 +100,8 @@ export function isModalOpen() {
 export function confirmDialog({
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel = t('Confirm'),
+  cancelLabel = t('Cancel'),
   danger = false,
 }) {
   return new Promise((resolve) => {
@@ -141,7 +142,7 @@ export function promptDialog({
   label,
   value = '',
   placeholder = '',
-  confirmLabel = 'Save',
+  confirmLabel = t('Save'),
   type = 'text',
   required = true,
 }) {
@@ -172,7 +173,7 @@ export function promptDialog({
       h(
         'div',
         { class: 'modal-actions' },
-        h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, 'Cancel'),
+        h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, t('Cancel')),
         h('button', { class: 'button button-primary', type: 'submit' }, confirmLabel),
       ),
     );

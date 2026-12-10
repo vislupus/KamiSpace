@@ -12,6 +12,7 @@ import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import { toast } from '../../lib/toast.js';
 import { normalizePastedHtml } from '../notion-html.js';
 import { appContext } from './app-context.js';
+import { plural, t } from '../../lib/i18n.js';
 
 const PICTURE_HEADER =
   /\{\\pict[\s\S]+?\\bliptag-?\d+(\\blipupi-?\d+)?(\{\\\*\\blipuid\s?[\da-fA-F]+)?[\s}]*?/;
@@ -166,7 +167,7 @@ export const PasteImages = Extension.create({
             const rtf = event.clipboardData.getData('text/rtf');
             const context = appContext(editor);
             const notice = toast(
-              `Importing ${foreign.length} image${foreign.length === 1 ? '' : 's'}…`,
+              plural(foreign.length, 'Importing {count} image…', 'Importing {count} images…'),
               { duration: 60000 },
             );
             importPastedImages(html, rtf, {
@@ -186,7 +187,11 @@ export const PasteImages = Extension.create({
               }
               if (failed) {
                 toast(
-                  `${failed} image${failed === 1 ? '' : 's'} could not be imported and ${failed === 1 ? 'was' : 'were'} left out`,
+                  plural(
+                    failed,
+                    '{count} image could not be imported and was left out',
+                    '{count} images could not be imported and were left out',
+                  ),
                   { type: 'error' },
                 );
               }

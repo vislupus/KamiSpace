@@ -1,6 +1,7 @@
 // Importing a Markdown file as a new page.
 import { toast, toastError } from '../lib/toast.js';
 import { createPage } from './actions.js';
+import { t } from '../lib/i18n.js';
 
 function pickFile(accept) {
   return new Promise((resolve) => {
@@ -21,7 +22,7 @@ export async function importMarkdown({ workspaceId = null, parentId = null } = {
   const file = await pickFile('.md,.markdown,.txt,text/markdown,text/plain');
   if (!file) return null;
   if (file.size > 4 * 1024 * 1024) {
-    toast('This file is too large to import as a page', { type: 'error' });
+    toast(t('This file is too large to import as a page'), { type: 'error' });
     return null;
   }
   try {
@@ -29,10 +30,10 @@ export async function importMarkdown({ workspaceId = null, parentId = null } = {
     const fallbackTitle = file.name.replace(/\.(md|markdown|txt)$/i, '');
     const { title, content } = editorModule.parseMarkdown(text, fallbackTitle);
     const page = await createPage({ workspaceId, parentId, title, content });
-    if (page) toast(`Imported “${page.title || 'Untitled'}”`, { type: 'success', duration: 2500 });
+    if (page) toast(t('Imported “{value}”', { value: page.title || t('Untitled') }), { type: 'success', duration: 2500 });
     return page;
   } catch (error) {
-    toastError(error, 'Could not import this file');
+    toastError(error, t('Could not import this file'));
     return null;
   }
 }

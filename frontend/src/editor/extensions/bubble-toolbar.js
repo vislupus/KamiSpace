@@ -12,21 +12,21 @@ import { appContext } from './app-context.js';
 import { t } from '../../lib/i18n.js';
 
 const MARKS = [
-  { name: 'bold', icon: 'bold', title: `Bold (${kbd('Mod+B')})`, run: (c) => c.toggleBold() },
-  { name: 'italic', icon: 'italic', title: `Italic (${kbd('Mod+I')})`, run: (c) => c.toggleItalic() },
+  { name: 'bold', icon: 'bold', title: t('Bold ({value})', { value: kbd('Mod+B') }), run: (c) => c.toggleBold() },
+  { name: 'italic', icon: 'italic', title: t('Italic ({value})', { value: kbd('Mod+I') }), run: (c) => c.toggleItalic() },
   {
     name: 'underline',
     icon: 'underline',
-    title: `Underline (${kbd('Mod+U')})`,
+    title: t('Underline ({value})', { value: kbd('Mod+U') }),
     run: (c) => c.toggleUnderline(),
   },
   {
     name: 'strike',
     icon: 'strike',
-    title: `Strikethrough (${kbd('Mod+Shift+S')})`,
+    title: t('Strikethrough ({value})', { value: kbd('Mod+Shift+S') }),
     run: (c) => c.toggleStrike(),
   },
-  { name: 'code', icon: 'code', title: `Inline code (${kbd('Mod+E')})`, run: (c) => c.toggleCode() },
+  { name: 'code', icon: 'code', title: t('Inline code ({value})', { value: kbd('Mod+E') }), run: (c) => c.toggleCode() },
 ];
 
 class BubbleToolbarView {
@@ -40,8 +40,8 @@ class BubbleToolbarView {
 
     this.turnInto = h(
       'button',
-      { class: 'bubble-button bubble-turn', type: 'button', title: 'Turn into' },
-      h('span', { class: 'bubble-turn-label' }, 'Text'),
+      { class: 'bubble-button bubble-turn', type: 'button', title: t('Turn into') },
+      h('span', { class: 'bubble-turn-label' }, t('Text')),
       icon('chevron-down', 13),
     );
     this.turnInto.addEventListener('click', () => this.openTurnInto());
@@ -60,8 +60,8 @@ class BubbleToolbarView {
       {
         class: 'bubble-button',
         type: 'button',
-        title: `Link (${kbd('Mod+K')})`,
-        'aria-label': 'Link',
+        title: t('Link ({value})', { value: kbd('Mod+K') }),
+        'aria-label': t('Link'),
       },
       icon('link', 15),
     );
@@ -72,7 +72,7 @@ class BubbleToolbarView {
 
     this.colorButton = h(
       'button',
-      { class: 'bubble-button', type: 'button', title: 'Text and background colour', 'aria-label': 'Colour' },
+      { class: 'bubble-button', type: 'button', title: t('Text and background colour'), 'aria-label': t('Colour') },
       icon('text-color', 15),
     );
     this.colorButton.addEventListener('click', () => this.openColors());
@@ -81,8 +81,8 @@ class BubbleToolbarView {
       {
         class: 'bubble-button',
         type: 'button',
-        title: `Inline equation (${kbd('Mod+Shift+E')})`,
-        'aria-label': 'Inline equation',
+        title: t('Inline equation ({value})', { value: kbd('Mod+Shift+E') }),
+        'aria-label': t('Inline equation'),
       },
       icon('equation', 15),
     );
@@ -111,7 +111,7 @@ class BubbleToolbarView {
 
     this.el = h(
       'div',
-      { class: 'popover bubble-toolbar', role: 'toolbar', 'aria-label': 'Formatting' },
+      { class: 'popover bubble-toolbar', role: 'toolbar', 'aria-label': t('Formatting') },
       this.turnInto,
       h('span', { class: 'bubble-separator' }),
       this.buttons.map((entry) => entry.button),
@@ -240,8 +240,8 @@ class BubbleToolbarView {
         {
           class: `color-swatch${active ? ' is-on' : ''}`,
           type: 'button',
-          title: color ? color[0].toUpperCase() + color.slice(1) : 'Default',
-          'aria-label': `${kind === 'text' ? 'Text' : 'Background'}: ${color ?? 'default'}`,
+          title: color ? color[0].toUpperCase() + color.slice(1) : t('Default'),
+          'aria-label': `${kind === 'text' ? t('Text') : t('Background')}: ${t(color ?? 'default')}`,
           dataset: kind === 'text' ? { textColor: color ?? '' } : { highlight: color ?? '' },
         },
         kind === 'text' ? 'A' : '',
@@ -265,9 +265,9 @@ class BubbleToolbarView {
       content: h(
         'div',
         { class: 'color-picker' },
-        h('div', { class: 'menu-heading' }, 'Text colour'),
+        h('div', { class: 'menu-heading' }, t('Text colour')),
         row('text'),
-        h('div', { class: 'menu-heading' }, 'Background'),
+        h('div', { class: 'menu-heading' }, t('Background')),
         row('highlight'),
       ),
       onClose: () => {

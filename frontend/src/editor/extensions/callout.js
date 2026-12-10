@@ -1,11 +1,12 @@
 import { Node, createBlockMarkdownSpec, mergeAttributes } from '@tiptap/core';
+import { t } from '../../lib/i18n.js';
 
 export const CALLOUT_VARIANTS = [
-  { id: 'info', emoji: '💡', label: 'Info' },
-  { id: 'success', emoji: '✅', label: 'Success' },
-  { id: 'warning', emoji: '⚠️', label: 'Warning' },
-  { id: 'danger', emoji: '⛔', label: 'Danger' },
-  { id: 'note', emoji: '📝', label: 'Note' },
+  { id: 'info', emoji: '💡', label: t('Info') },
+  { id: 'success', emoji: '✅', label: t('Success') },
+  { id: 'warning', emoji: '⚠️', label: t('Warning') },
+  { id: 'danger', emoji: '⛔', label: t('Danger') },
+  { id: 'note', emoji: '📝', label: t('Note') },
 ];
 
 function variantOf(id) {
@@ -78,7 +79,7 @@ export const Callout = Node.create({
       iconButton.type = 'button';
       iconButton.className = 'callout-icon';
       iconButton.contentEditable = 'false';
-      iconButton.title = 'Change callout style';
+      iconButton.title = t('Change callout style');
 
       const contentDOM = document.createElement('div');
       contentDOM.className = 'callout-content';

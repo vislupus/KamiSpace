@@ -164,7 +164,8 @@ test.describe('Table view', () => {
     await page.locator('.db-calc').hover();
     await page.locator('.db-calc-cell').nth(4).click();
     await page.getByRole('menuitem', { name: 'Sum' }).click();
-    await expect(page.locator('.db-calc-cell').nth(4)).toContainText('100.5');
+    // Written with a decimal comma unless the person chose a dot.
+    await expect(page.locator('.db-calc-cell').nth(4)).toContainText('100,5');
 
     const stored = await getDatabase(page, database.id);
     const completion = stored.properties.find((prop) => prop.name === 'Completion');

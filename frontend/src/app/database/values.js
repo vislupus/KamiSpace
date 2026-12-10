@@ -15,19 +15,19 @@ import { navigate, pagePath } from '../router.js';
 import { store, userName } from '../store.js';
 
 export const TYPES = {
-  title: { label: 'Title', icon: 'text' },
-  text: { label: 'Text', icon: 'align-left' },
-  number: { label: 'Number', icon: 'hash' },
-  select: { label: 'Select', icon: 'select' },
-  multi_select: { label: 'Multi-select', icon: 'list' },
-  status: { label: 'Status', icon: 'status' },
-  date: { label: 'Date', icon: 'calendar' },
-  person: { label: 'Person', icon: 'users' },
-  checkbox: { label: 'Checkbox', icon: 'checkbox' },
+  title: { label: t('Title'), icon: 'text' },
+  text: { label: t('Text'), icon: 'align-left' },
+  number: { label: t('Number'), icon: 'hash' },
+  select: { label: t('Select'), icon: 'select' },
+  multi_select: { label: t('Multi-select'), icon: 'list' },
+  status: { label: t('Status'), icon: 'status' },
+  date: { label: t('Date'), icon: 'calendar' },
+  person: { label: t('Person'), icon: 'users' },
+  checkbox: { label: t('Checkbox'), icon: 'checkbox' },
   url: { label: 'URL', icon: 'link' },
-  formula: { label: 'Formula', icon: 'formula' },
-  relation: { label: 'Relation', icon: 'relation' },
-  rollup: { label: 'Rollup', icon: 'rollup' },
+  formula: { label: t('Formula'), icon: 'formula' },
+  relation: { label: t('Relation'), icon: 'relation' },
+  rollup: { label: t('Rollup'), icon: 'rollup' },
 };
 /** Types whose values are worked out from other values and never typed in. */
 export const COMPUTED_TYPES = new Set(['formula', 'rollup']);
@@ -37,22 +37,22 @@ const SPECIAL_TYPES = new Set(['title', 'formula', 'relation', 'rollup']);
 export const ADDABLE_TYPES = Object.keys(TYPES).filter((type) => !SPECIAL_TYPES.has(type));
 /** What a rollup can tell about the related rows. */
 export const ROLLUPS = [
-  ['show', 'Show the values'],
-  ['count', 'Count the pages'],
-  ['values', 'Count values'],
-  ['unique', 'Count unique values'],
-  ['sum', 'Sum'],
-  ['average', 'Average'],
-  ['min', 'Min'],
-  ['max', 'Max'],
-  ['checked', 'Checked'],
-  ['percent_checked', 'Percent checked'],
+  ['show', t('Show the values')],
+  ['count', t('Count the pages')],
+  ['values', t('Count values')],
+  ['unique', t('Count unique values')],
+  ['sum', t('Sum')],
+  ['average', t('Average')],
+  ['min', t('Min')],
+  ['max', t('Max')],
+  ['checked', t('Checked')],
+  ['percent_checked', t('Percent checked')],
 ];
 export const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 export const NUMBER_FORMATS = [
-  ['number', 'Number'],
-  ['percent', 'Percent'],
-  ['bar', 'Progress bar'],
+  ['number', t('Number')],
+  ['percent', t('Percent')],
+  ['bar', t('Progress bar')],
 ];
 const OPTION_TYPES = new Set(['select', 'multi_select', 'status']);
 
@@ -234,9 +234,9 @@ function formulaValue(row, prop, trail = []) {
       today,
       prop(name) {
         const target = properties.find((item) => sameName(item.name, name));
-        if (!target) throw new FormulaError(`There is no property “${name}”`);
+        if (!target) throw new FormulaError(t('There is no property “{name}”', { name }));
         if (target.type !== 'formula') return formulaInput(row, target);
-        if (target === prop || trail.includes(target.id)) throw new FormulaError('The formula refers to itself');
+        if (target === prop || trail.includes(target.id)) throw new FormulaError(t('The formula refers to itself'));
         const inner = formulaValue(row, target, [...trail, prop.id]);
         if (inner instanceof FormulaFailure) throw new FormulaError(`${target.name}: ${inner.message}`);
         return inner;
@@ -280,7 +280,7 @@ export function formulaPreview(expression, prop, properties, row) {
 
 function renderFormula(prop, value) {
   if (value instanceof FormulaFailure) {
-    return h('span', { class: 'db-formula-error', title: value.message }, icon('warning', 13), 'Error');
+    return h('span', { class: 'db-formula-error', title: value.message }, icon('warning', 13), t('Error'));
   }
   if (isEmpty(value)) return null;
   if (typeof value === 'number') return renderValue({ ...prop, type: 'number' }, value);
@@ -305,7 +305,7 @@ export function optionPill(option, { status = false, onRemove = null } = {}) {
           {
             class: 'db-pill-remove',
             type: 'button',
-            'aria-label': `Remove ${option.name}`,
+            'aria-label': t('Remove {name}', { name: option.name }),
             onmousedown: (event) => event.preventDefault(),
             onclick: (event) => {
               event.stopPropagation();
@@ -319,7 +319,7 @@ export function optionPill(option, { status = false, onRemove = null } = {}) {
 }
 
 export function personChip(userId) {
-  const name = userName(userId) ?? 'Former member';
+  const name = userName(userId) ?? t('Former member');
   return h(
     'span',
     { class: 'db-person' },
@@ -477,9 +477,9 @@ function editInline(prop, value, anchor, onChange, onTab = null) {
 
 /** The stages of a status, in the order they are shown. */
 export const STATUS_GROUPS = [
-  ['todo', 'To-do'],
-  ['in_progress', 'In progress'],
-  ['complete', 'Complete'],
+  ['todo', t('To-do')],
+  ['in_progress', t('In progress')],
+  ['complete', t('Complete')],
 ];
 
 /**
@@ -489,7 +489,7 @@ export const STATUS_GROUPS = [
  */
 export function openOptionEditor(option, anchor, { status = false, onChange, onDelete, placement = 'right-start' }) {
   let current = { ...option };
-  const name = h('input', { class: 'input', type: 'text', value: current.name, 'aria-label': 'Option name', maxLength: 100 });
+  const name = h('input', { class: 'input', type: 'text', value: current.name, 'aria-label': t('Option name'), maxLength: 100 });
   const commitName = () => {
     const next = name.value.trim();
     if (next && next !== current.name) {
@@ -508,7 +508,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
     list.replaceChildren(
       ...(status
         ? [
-            h('div', { class: 'menu-heading' }, 'Stage'),
+            h('div', { class: 'menu-heading' }, t('Stage')),
             ...STATUS_GROUPS.map(([group, label]) =>
               h(
                 'div',
@@ -528,7 +528,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
             ),
           ]
         : []),
-      h('div', { class: 'menu-heading' }, 'Colors'),
+      h('div', { class: 'menu-heading' }, t('Colors')),
       ...COLORS.map((color) =>
         h(
           'div',
@@ -543,7 +543,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
             },
           },
           h('span', { class: 'db-swatch', dataset: { color } }),
-          h('span', { class: 'menu-label' }, color[0].toUpperCase() + color.slice(1)),
+          h('span', { class: 'menu-label' }, t(color[0].toUpperCase() + color.slice(1))),
           current.color === color ? icon('check', 15) : null,
         ),
       ),
@@ -562,7 +562,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
       },
     },
     icon('trash-2', 16),
-    h('span', { class: 'menu-label' }, 'Delete'),
+    h('span', { class: 'menu-label' }, t('Delete')),
   );
   const popover = openPopover({
     anchor,
@@ -645,7 +645,7 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
   };
 
   const addOption = (group = null) => {
-    const input = h('input', { class: 'input', type: 'text', placeholder: 'Type a name and press Enter', 'aria-label': 'New option', maxLength: 100 });
+    const input = h('input', { class: 'input', type: 'text', placeholder: t('Type a name and press Enter'), 'aria-label': t('New option'), maxLength: 100 });
     let done = false;
     const finish = () => {
       // Enter redraws the list, which blurs the field: only the first call counts.
@@ -680,8 +680,8 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
       {
         class: 'icon-button',
         type: 'button',
-        title: 'Add an option',
-        'aria-label': group ? `Add an option to ${title}` : 'Add an option',
+        title: t('Add an option'),
+        'aria-label': group ? t('Add an option to {title}', { title }) : t('Add an option'),
         onclick: () => {
           const input = addOption(group);
           holder.replaceChildren(input);
@@ -697,7 +697,7 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
   function draw() {
     if (current.type === 'number') {
       body.replaceChildren(
-        h('div', { class: 'menu-heading' }, 'Show as'),
+        h('div', { class: 'menu-heading' }, t('Show as')),
         ...NUMBER_FORMATS.map(([format, label]) =>
           h(
             'div',
@@ -722,8 +722,8 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
         ? STATUS_GROUPS.flatMap(([group, label]) =>
             section(label, current.options.filter((option) => (option.group ?? 'todo') === group), group),
           )
-        : section('Options', current.options)),
-      ...(current.options.length ? [] : [h('div', { class: 'db-option-hint' }, 'No options yet. Add one with +.')]),
+        : section(t('Options'), current.options)),
+      ...(current.options.length ? [] : [h('div', { class: 'db-option-hint' }, t('No options yet. Add one with +.'))]),
     );
   }
   draw();
@@ -777,7 +777,7 @@ export function openRollupEditor(prop, anchor, { properties, onProperty, placeme
       field(
         t('Calculate'),
         'aggregate',
-        ROLLUPS.map(([key, label]) => [key, t(label)]),
+        ROLLUPS,
         current.aggregate ?? 'show',
         (aggregate) => save({ aggregate }),
       ),
@@ -798,8 +798,8 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
   const search = h('input', {
     class: 'db-option-search',
     type: 'text',
-    placeholder: 'Search for an option…',
-    'aria-label': 'Search or create an option',
+    placeholder: t('Search for an option…'),
+    'aria-label': t('Search or create an option'),
     autocomplete: 'off',
   });
   const chosenBox = h('div', { class: 'db-option-chosen' });
@@ -880,7 +880,7 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
         {
           class: 'db-option-more',
           type: 'button',
-          'aria-label': `Edit ${option.name}`,
+          'aria-label': t('Edit {name}', { name: option.name }),
           onclick: (event) => {
             event.stopPropagation();
             editOption(option, more);
@@ -916,13 +916,13 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
             role: 'option',
             onclick: create,
           },
-          'Create ',
+          t('Create '),
           optionPill({ name: search.value.trim(), color: nextColor(options) }, { status }),
         ),
       );
     }
     list.replaceChildren(
-      ...(status ? [] : [h('div', { class: 'db-option-hint' }, options.length ? 'Select an option or create one' : 'Type a name to create an option')]),
+      ...(status ? [] : [h('div', { class: 'db-option-hint' }, options.length ? t('Select an option or create one') : t('Type a name to create an option'))]),
       ...rows,
       h('div', { class: 'menu-separator' }),
       h(
@@ -941,7 +941,7 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
             }),
         },
         icon('sliders', 15),
-        h('span', { class: 'menu-label' }, 'Edit property'),
+        h('span', { class: 'menu-label' }, t('Edit property')),
       ),
     );
   }
@@ -1012,10 +1012,10 @@ function editDate(prop, value, anchor, onChange) {
     }
   };
 
-  const startDate = dateInput({ value: day(current?.start), label: 'Start date', onChange: apply, onFocus: () => (active = 'start') });
-  const endDate = dateInput({ value: day(current?.end), label: 'End date', onChange: apply, onFocus: () => (active = 'end') });
-  const startTime = timeInput({ value: clock(current?.start), label: 'Start time', onChange: apply });
-  const endTime = timeInput({ value: clock(current?.end), label: 'End time', onChange: apply });
+  const startDate = dateInput({ value: day(current?.start), label: t('Start date'), onChange: apply, onFocus: () => (active = 'start') });
+  const endDate = dateInput({ value: day(current?.end), label: t('End date'), onChange: apply, onFocus: () => (active = 'end') });
+  const startTime = timeInput({ value: clock(current?.start), label: t('Start time'), onChange: apply });
+  const endTime = timeInput({ value: clock(current?.end), label: t('End time'), onChange: apply });
   const endRow = h('div', { class: 'db-date-fields' }, endDate.el, endTime.el);
   const picker = createMonthPicker({
     selected: current ? [day(current.start), day(current.end) ?? day(current.start)] : null,
@@ -1073,8 +1073,8 @@ function editDate(prop, value, anchor, onChange) {
       h('div', { class: 'db-date-fields' }, startDate.el, startTime.el),
       endRow,
       picker.el,
-      h('label', { class: 'checkbox' }, hasEnd, 'End date'),
-      h('label', { class: 'checkbox' }, hasTime, 'Include time'),
+      h('label', { class: 'checkbox' }, hasEnd, t('End date')),
+      h('label', { class: 'checkbox' }, hasTime, t('Include time')),
       h(
         'div',
         { class: 'due-shortcuts' },
@@ -1090,7 +1090,7 @@ function editDate(prop, value, anchor, onChange) {
               popover.close();
             },
           },
-          'Clear',
+          t('Clear'),
         ),
       ),
     ),
@@ -1103,7 +1103,7 @@ function editPeople(prop, value, anchor, onChange) {
   const list = h('div', { class: 'db-option-list' });
   const render = () => {
     list.replaceChildren(
-      h('div', { class: 'db-option-hint' }, 'Select one or more people'),
+      h('div', { class: 'db-option-hint' }, t('Select one or more people')),
       ...[...store.users].map(([id]) =>
         h(
           'div',
@@ -1361,14 +1361,14 @@ export function filterOps(prop) {
         ['is_not', '≠', true],
         ['gt', '>', true],
         ['lt', '<', true],
-        ['contains', 'Contains', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['contains', t('Contains'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     case 'checkbox':
       return [
-        ['checked', 'Is checked', false],
-        ['unchecked', 'Is not checked', false],
+        ['checked', t('Is checked'), false],
+        ['unchecked', t('Is not checked'), false],
       ];
     case 'number':
       return [
@@ -1376,34 +1376,34 @@ export function filterOps(prop) {
         ['is_not', '≠', true],
         ['gt', '>', true],
         ['lt', '<', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     case 'date':
       return [
-        ['is', 'Is', true],
-        ['before', 'Is before', true],
-        ['after', 'Is after', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['is', t('Is'), true],
+        ['before', t('Is before'), true],
+        ['after', t('Is after'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     case 'select':
     case 'status':
     case 'multi_select':
     case 'person':
       return [
-        ['is', prop.type === 'multi_select' || prop.type === 'person' ? 'Contains' : 'Is', true],
-        ['is_not', prop.type === 'multi_select' || prop.type === 'person' ? 'Does not contain' : 'Is not', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['is', prop.type === 'multi_select' || prop.type === 'person' ? t('Contains') : t('Is'), true],
+        ['is_not', prop.type === 'multi_select' || prop.type === 'person' ? t('Does not contain') : t('Is not'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     default:
       return [
-        ['contains', 'Contains', true],
-        ['not_contains', 'Does not contain', true],
-        ['is', 'Is', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['contains', t('Contains'), true],
+        ['not_contains', t('Does not contain'), true],
+        ['is', t('Is'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
   }
 }
@@ -1476,13 +1476,13 @@ export function matchesFilter(row, prop, rule) {
 }
 
 export const CALCULATIONS = [
-  ['count', 'Count all'],
-  ['values', 'Count values'],
-  ['empty', 'Count empty'],
-  ['sum', 'Sum'],
-  ['average', 'Average'],
-  ['min', 'Min'],
-  ['max', 'Max'],
+  ['count', t('Count all')],
+  ['values', t('Count values')],
+  ['empty', t('Count empty')],
+  ['sum', t('Sum')],
+  ['average', t('Average')],
+  ['min', t('Min')],
+  ['max', t('Max')],
 ];
 
 export function calculate(name, rows, prop) {

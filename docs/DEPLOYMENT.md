@@ -286,6 +286,8 @@ KamiSpace copies its database by itself, into `data/backups/auto/`:
 
 - **before every start** — so before a new version of the code touches the
   data — **before every migration** and **before every restore**;
+- **before an account is deleted for good** (Settings → Users → *Delete
+  account…*; the snapshot is named `…_before-user-delete`);
 - **every hour** while the server runs (`KAMISPACE_SNAPSHOT_HOURS`) and
   **when it stops**.
 
@@ -484,7 +486,7 @@ curl -s http://127.0.0.1:8000/healthz
 ```
 
 It answers with the version and whether the database fits it, for example
-`{"status":"ok","version":"0.4.0","schema":"ok","revision":"0003"}`. An answer
+`{"status":"ok","version":"0.5.0","schema":"ok","revision":"0004"}`. An answer
 without `version` comes from a release older than 0.2.0. And to see which code and
 which data a command (or the service's own environment) is using:
 
@@ -493,14 +495,14 @@ sudo -u kamispace uv run --frozen --no-dev python -m app status
 ```
 
 ```text
-KamiSpace 0.4.0 (needs schema revision 0003)
+KamiSpace 0.5.0 (needs schema revision 0004)
 Code:       /opt/kamispace
-Migrations: /opt/kamispace/migrations/versions (newest: 0003)
+Migrations: /opt/kamispace/migrations/versions (newest: 0004)
 Data:       /opt/kamispace/data
 Database:   /opt/kamispace/data/database.sqlite3
 Log:        /opt/kamispace/data/logs/kamispace.log
 Contents:   4 user(s), 212 page(s)
-Schema:     revision 0003 — ok
+Schema:     revision 0004 — ok
 Snapshots:  14 in /opt/kamispace/data/backups/auto (newest database-20261208-101500_start.sqlite3)
 ```
 

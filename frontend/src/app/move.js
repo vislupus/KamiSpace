@@ -11,6 +11,7 @@ import {
   pageTitle,
   store,
 } from './store.js';
+import { t } from '../lib/i18n.js';
 
 export function openMoveDialog(pageId) {
   const page = getPage(pageId);
@@ -18,10 +19,10 @@ export function openMoveDialog(pageId) {
   const blocked = new Set([pageId, ...descendantIds(pageId)]);
   const input = h('input', {
     class: 'palette-input',
-    placeholder: `Move “${pageTitle(page)}” to…`,
+    placeholder: t('Move “{page}” to…', { page: pageTitle(page) }),
     autofocus: true,
     autocomplete: 'off',
-    'aria-label': 'Destination',
+    'aria-label': t('Destination'),
   });
   const results = h('div', { class: 'palette-results', role: 'listbox' });
   let items = [];
@@ -32,10 +33,10 @@ export function openMoveDialog(pageId) {
     const found = [];
     for (const workspace of store.workspaces) {
       if (!canCreateIn(workspace)) continue;
-      const label = workspace.kind === 'personal' ? 'Private' : workspace.name;
+      const label = workspace.kind === 'personal' ? t('Private') : workspace.name;
       if (!needle || label.toLowerCase().includes(needle)) {
         found.push({
-          title: `Top level of ${label}`,
+          title: t('Top level of {label}', { label }),
           iconName: workspace.kind === 'personal' ? 'lock' : 'building',
           destination: { parent_id: null, workspace_id: workspace.id },
           disabled: page.parent_id === null && page.workspace_id === workspace.id,
@@ -99,7 +100,7 @@ export function openMoveDialog(pageId) {
                   'div',
                   { class: 'palette-title' },
                   item.title,
-                  item.disabled ? h('span', { class: 'palette-path' }, 'current location') : null,
+                  item.disabled ? h('span', { class: 'palette-path' }, t('current location')) : null,
                 ),
                 item.path ? h('div', { class: 'palette-snippet' }, item.path) : null,
               ),
@@ -110,7 +111,7 @@ export function openMoveDialog(pageId) {
             });
             return row;
           })
-        : h('div', { class: 'palette-empty' }, 'No matching destinations'),
+        : h('div', { class: 'palette-empty' }, t('No matching destinations')),
     );
     setActive(active);
   }
@@ -133,7 +134,7 @@ export function openMoveDialog(pageId) {
     className: 'palette',
     content: [h('div', { class: 'palette-input-row' }, icon('move', 17), input), results],
   });
-  modal.el.setAttribute('aria-label', 'Move page');
+  modal.el.setAttribute('aria-label', t('Move page'));
   render();
   input.focus();
 }

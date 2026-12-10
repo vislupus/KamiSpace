@@ -11,6 +11,7 @@ import { openMenu } from '../../lib/menu.js';
 import { openPopover } from '../../lib/popover.js';
 import { toast } from '../../lib/toast.js';
 import { appContext } from './app-context.js';
+import { t } from '../../lib/i18n.js';
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -77,7 +78,7 @@ export const AssignableTaskItem = TaskItem.extend({
         );
         if (box && !mine) box.disabled = true;
         if (box && mine) {
-          box.title = 'Assigned to you';
+          box.title = t('Assigned to you');
           box.addEventListener('change', async () => {
             const checked = box.checked;
             view.dom.dataset.checked = String(checked);
@@ -86,7 +87,7 @@ export const AssignableTaskItem = TaskItem.extend({
             } catch (error) {
               box.checked = !checked;
               view.dom.dataset.checked = String(!checked);
-              toast(error?.message || 'Could not update the task', { type: 'error' });
+              toast(error?.message || t('Could not update the task'), { type: 'error' });
             }
           });
         }
@@ -137,7 +138,7 @@ export const AssignableTaskItem = TaskItem.extend({
           anchor,
           placement: 'bottom-end',
           items: [
-            { heading: selected > 1 ? `Assign ${selected} selected tasks to` : 'Assign to' },
+            { heading: selected > 1 ? t('Assign {selected} selected tasks to', { selected }) : t('Assign to') },
             ...users.map((user) => ({
               label: user.username,
               icon: 'user',
@@ -147,7 +148,7 @@ export const AssignableTaskItem = TaskItem.extend({
             { separator: true },
             inList > 1 && selected === 1
               ? {
-                  label: `Assign all ${inList} in this list`,
+                  label: t('Assign all {inList} in this list', { inList }),
                   icon: 'list-todo',
                   submenu: users.map((user) => ({
                     label: user.username,
@@ -157,7 +158,7 @@ export const AssignableTaskItem = TaskItem.extend({
                 }
               : null,
             current.attrs.assignee || selected > 1
-              ? { label: 'Unassign', icon: 'x', onSelect: () => setAttributes({ assignee: null }) }
+              ? { label: t('Unassign'), icon: 'x', onSelect: () => setAttributes({ assignee: null }) }
               : null,
           ],
         });
@@ -168,7 +169,7 @@ export const AssignableTaskItem = TaskItem.extend({
           popover.close();
           setAttributes({ due: value || null });
         };
-        const field = dateInput({ value: current.attrs.due, label: 'Due date', onChange: apply });
+        const field = dateInput({ value: current.attrs.due, label: t('Due date'), onChange: apply });
         const picker = createMonthPicker({ selected: current.attrs.due, onPick: apply });
         const popover = openPopover({
           anchor,
@@ -182,9 +183,9 @@ export const AssignableTaskItem = TaskItem.extend({
             h(
               'div',
               { class: 'due-shortcuts' },
-              h('button', { class: 'button button-small', type: 'button', onclick: () => apply(todayIso()) }, 'Today'),
+              h('button', { class: 'button button-small', type: 'button', onclick: () => apply(todayIso()) }, t('Today')),
               current.attrs.due
-                ? h('button', { class: 'button button-small', type: 'button', onclick: () => apply(null) }, 'Clear')
+                ? h('button', { class: 'button button-small', type: 'button', onclick: () => apply(null) }, t('Clear'))
                 : null,
             ),
           ),
@@ -205,7 +206,7 @@ export const AssignableTaskItem = TaskItem.extend({
             {
               class: `task-chip task-due${overdue ? ' is-overdue' : ''}`,
               type: editable ? 'button' : null,
-              title: overdue ? 'Overdue' : 'Due date',
+              title: overdue ? t('Overdue') : t('Due date'),
             },
             icon('calendar', 12),
             formatDue(due),
@@ -215,7 +216,7 @@ export const AssignableTaskItem = TaskItem.extend({
         } else if (editable) {
           const button = h(
             'button',
-            { class: 'task-action', type: 'button', title: 'Set a due date', 'aria-label': 'Set a due date' },
+            { class: 'task-action', type: 'button', title: t('Set a due date'), 'aria-label': t('Set a due date') },
             icon('calendar', 14),
           );
           button.addEventListener('click', () => pickDue(button));
@@ -228,17 +229,17 @@ export const AssignableTaskItem = TaskItem.extend({
             {
               class: 'task-chip task-assignee',
               type: editable ? 'button' : null,
-              title: 'Assigned to',
+              title: t('Assigned to'),
             },
             icon('user', 12),
-            name ?? 'Former member',
+            name ?? t('Former member'),
           );
           if (editable) chip.addEventListener('click', () => pickAssignee(chip));
           parts.push(chip);
         } else if (editable) {
           const button = h(
             'button',
-            { class: 'task-action', type: 'button', title: 'Assign to someone', 'aria-label': 'Assign to someone' },
+            { class: 'task-action', type: 'button', title: t('Assign to someone'), 'aria-label': t('Assign to someone') },
             icon('user-plus', 14),
           );
           button.addEventListener('click', () => pickAssignee(button));

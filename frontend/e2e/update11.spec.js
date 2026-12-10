@@ -192,10 +192,10 @@ test.describe('Entering data', () => {
     await page.keyboard.type('Third, renamed');
     // Shift+Tab goes back, past the calculated and empty cells it cannot type in.
     await page.keyboard.press('Shift+Tab');
-    await expect(page.locator('.db-inline-input')).toHaveValue('25.5');
+    await expect(page.locator('.db-inline-input')).toHaveValue('25,5');
     await page.keyboard.press('Escape');
 
-    await expect(page.locator('.db-row[data-row]').nth(1).locator('.db-cell[data-type="number"]')).toHaveText(['8', '25.5']);
+    await expect(page.locator('.db-row[data-row]').nth(1).locator('.db-cell[data-type="number"]')).toHaveText(['8', '25,5']);
     await expect(page.locator('.db-row[data-row]').nth(2).locator('.db-cell-title .db-text')).toHaveText('Third, renamed');
     const marks = await page.locator('.db-row[data-row]').evaluateAll((rows) => rows.map((row) => row.dataset.mark ?? 'new'));
     expect(marks).toEqual(['kept', 'new', 'new']);

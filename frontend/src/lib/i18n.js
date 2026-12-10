@@ -1,8 +1,8 @@
 // The language of the interface. English is written in the code; other
-// languages are tables from the English text to theirs (src/data/<lang>.json).
+// languages are tables from the English text to theirs (src/data/<lang>.js).
 // The server puts the person's choice in <html lang>, so it is known before
 // anything is drawn. Changing it reloads the page.
-import bg from '../data/bg.json';
+import bg from '../data/bg.js';
 
 const TABLES = { bg };
 

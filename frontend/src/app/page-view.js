@@ -53,12 +53,12 @@ import {
 } from './store.js';
 
 const SAVE_LABELS = {
-  saved: 'Saved',
-  dirty: 'Unsaved changes',
-  saving: 'Saving…',
-  offline: 'Offline — will retry',
-  error: 'Not saved',
-  conflict: 'Conflict',
+  saved: t('Saved'),
+  dirty: t('Unsaved changes'),
+  saving: t('Saving…'),
+  offline: t('Offline — will retry'),
+  error: t('Not saved'),
+  conflict: t('Conflict'),
 };
 
 function isImageFile(file) {
@@ -120,16 +120,16 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
           h(
             'div',
             { class: 'empty-title' },
-            error.status === 404 ? 'Page not found' : 'This page could not be loaded',
+            error.status === 404 ? t('Page not found') : t('This page could not be loaded'),
           ),
           h(
             'div',
             null,
             error.status === 404
-              ? 'It may have been deleted, or you do not have access to it.'
+              ? t('It may have been deleted, or you do not have access to it.')
               : error.message,
           ),
-          h('a', { class: 'button', href: '/', dataset: { link: '' } }, 'Go home'),
+          h('a', { class: 'button', href: '/', dataset: { link: '' } }, t('Go home')),
         ),
       ),
     );
@@ -147,7 +147,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   // -- top bar --------------------------------------------------------------
 
   const saveState = h('span', { class: 'save-state', dataset: { state: 'saved' }, 'aria-live': 'polite' });
-  const crumbs = h('nav', { class: 'breadcrumbs', 'aria-label': 'Breadcrumb' });
+  const crumbs = h('nav', { class: 'breadcrumbs', 'aria-label': t('Breadcrumb') });
   const star = h(
     'button',
     { class: 'icon-button', type: 'button', onclick: () => toggleFavorite(page.id) },
@@ -158,7 +158,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     closeCrumbMenu();
     const parts = [];
     if (page.workspace_name) {
-      const label = page.workspace_name === 'Personal' ? 'Private' : page.workspace_name;
+      const label = page.workspace_name === 'Personal' ? t('Private') : page.workspace_name;
       parts.push(h('span', { class: 'crumb' }, h('span', { class: 'crumb-text' }, label)));
     }
     for (const crumb of page.breadcrumbs) {
@@ -166,7 +166,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         'a',
         { class: 'crumb', href: pagePath(crumb.id), dataset: { link: '' } },
         crumb.icon ? h('span', { class: 'crumb-emoji' }, crumb.icon) : null,
-        h('span', { class: 'crumb-text' }, crumb.title || 'Untitled'),
+        h('span', { class: 'crumb-text' }, crumb.title || t('Untitled')),
       );
       // Pointing at a page of the path lists the pages next to it.
       attachCrumbMenu(link, crumb.id, page.id);
@@ -176,7 +176,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       'span',
       { class: 'crumb', 'aria-current': 'page' },
       page.icon ? h('span', { class: 'crumb-emoji' }, page.icon) : null,
-      h('span', { class: 'crumb-text' }, page.title || 'Untitled'),
+      h('span', { class: 'crumb-text' }, page.title || t('Untitled')),
     );
     attachCrumbMenu(here, page.id, page.id);
     parts.push(here);
@@ -191,7 +191,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   function renderStar() {
     const favorite = isFavorite(page.id);
     star.classList.toggle('is-on', favorite);
-    star.title = favorite ? 'Remove from favorites' : 'Add to favorites';
+    star.title = favorite ? t('Remove from favorites') : t('Add to favorites');
     star.setAttribute('aria-label', star.title);
     star.setAttribute('aria-pressed', String(favorite));
     star.firstChild.setAttribute('fill', favorite ? 'currentColor' : 'none');
@@ -205,12 +205,12 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     replace(saveState, iconEl, h('span', { class: 'save-text' }, SAVE_LABELS[state]));
     saveState.title = detail && typeof detail === 'string' ? detail : SAVE_LABELS[state];
     if (state === 'conflict') showConflict(detail);
-    if (state === 'error') toast(detail || 'Your changes could not be saved', { type: 'error' });
+    if (state === 'error') toast(detail || t('Your changes could not be saved'), { type: 'error' });
   }
 
   const moreButton = h(
     'button',
-    { class: 'icon-button', type: 'button', title: 'More', 'aria-label': 'Page menu', 'aria-haspopup': 'menu' },
+    { class: 'icon-button', type: 'button', title: t('More'), 'aria-label': t('Page menu'), 'aria-haspopup': 'menu' },
     icon('more', 16),
   );
   async function setMeta(fields, { reload = false } = {}) {
@@ -222,8 +222,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   async function copyContents() {
     const markdown = editorModule.documentToMarkdown(editor, page.title);
     const html = `<h1>${page.title.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</h1>${editor.getHTML()}`;
-    if (await copyText(markdown, html)) toast('Page contents copied', { type: 'success', duration: 2000 });
-    else toast('Could not copy to the clipboard', { type: 'error' });
+    if (await copyText(markdown, html)) toast(t('Page contents copied'), { type: 'success', duration: 2000 });
+    else toast(t('Could not copy to the clipboard'), { type: 'error' });
   }
 
   function exportMarkdown() {
@@ -238,16 +238,16 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       anchor: moreButton,
       placement: 'bottom-end',
       items: [
-        { label: 'Copy link', icon: 'link', hint: kbd('Mod+Alt+L'), onSelect: () => copyPageLink(page.id) },
-        { label: 'Copy page contents', icon: 'clipboard-copy', onSelect: copyContents },
-        { label: 'Duplicate', icon: 'copy', onSelect: () => duplicatePage(page.id) },
+        { label: t('Copy link'), icon: 'link', hint: kbd('Mod+Alt+L'), onSelect: () => copyPageLink(page.id) },
+        { label: t('Copy page contents'), icon: 'clipboard-copy', onSelect: copyContents },
+        { label: t('Duplicate'), icon: 'copy', onSelect: () => duplicatePage(page.id) },
         editable
-          ? { label: 'Move to…', icon: 'move', hint: kbd('Mod+Shift+P'), onSelect: () => shell.openMove(page.id) }
+          ? { label: t('Move to…'), icon: 'move', hint: kbd('Mod+Shift+P'), onSelect: () => shell.openMove(page.id) }
           : null,
         { separator: true },
         canChange
           ? {
-              label: 'Appearance & layout',
+              label: t('Appearance & layout'),
               icon: 'text',
               disabled: locked,
               onSelect: openAppearance,
@@ -255,7 +255,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
           : null,
         canChange
           ? {
-              label: locked ? 'Unlock page' : 'Lock page',
+              label: locked ? t('Unlock page') : t('Lock page'),
               icon: locked ? 'unlock' : 'lock',
               onSelect: async () => {
                 await flush();
@@ -264,29 +264,29 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
             }
           : null,
         {
-          label: shell.isFocusMode() ? 'Exit focus mode' : 'Focus mode',
+          label: shell.isFocusMode() ? t('Exit focus mode') : t('Focus mode'),
           icon: shell.isFocusMode() ? 'minimize' : 'maximize',
           hint: kbd('Mod+Shift+F'),
           onSelect: shell.toggleFocusMode,
         },
         { separator: true },
-        { label: 'Export as Markdown', icon: 'file-down', onSelect: exportMarkdown },
+        { label: t('Export as Markdown'), icon: 'file-down', onSelect: exportMarkdown },
         editable
           ? {
-              label: 'Import Markdown as sub-page',
+              label: t('Import Markdown as sub-page'),
               icon: 'file-up',
               onSelect: () => importMarkdown({ parentId: page.id }),
             }
           : null,
-        { label: 'Version history', icon: 'history', onSelect: openHistory },
-        editable ? { label: 'Save a version…', icon: 'archive', onSelect: saveVersion } : null,
+        { label: t('Version history'), icon: 'history', onSelect: openHistory },
+        editable ? { label: t('Save a version…'), icon: 'archive', onSelect: saveVersion } : null,
         { separator: true },
         {
-          heading: `Edited ${timeAgo(page.updated_at)}${page.updated_by_name ? ` by ${page.updated_by_name}` : ''}`,
+          heading: t('Edited {value}{value2}', { value: timeAgo(page.updated_at), value2: page.updated_by_name ? t(' by {name}', { name: page.updated_by_name }) : '' }),
         },
         editable ? { separator: true } : null,
         editable
-          ? { label: 'Delete', icon: 'trash-2', danger: true, onSelect: () => trashPage(page.id) }
+          ? { label: t('Delete'), icon: 'trash-2', danger: true, onSelect: () => trashPage(page.id) }
           : null,
       ],
     });
@@ -324,19 +324,19 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       'div',
       { class: 'topbar-actions' },
       editable ? saveState : null,
-      !page.can_edit ? h('span', { class: 'badge' }, icon('eye', 12), 'View only') : null,
-      trashed ? h('span', { class: 'badge' }, 'In recycle bin') : null,
+      !page.can_edit ? h('span', { class: 'badge' }, icon('eye', 12), t('View only')) : null,
+      trashed ? h('span', { class: 'badge' }, t('In recycle bin')) : null,
       locked && !trashed
         ? h(
             page.can_edit ? 'button' : 'span',
             {
               class: 'badge lock-badge',
               type: page.can_edit ? 'button' : null,
-              title: page.can_edit ? 'Unlock this page' : 'This page is locked',
+              title: page.can_edit ? t('Unlock this page') : t('This page is locked'),
               onclick: page.can_edit ? () => setMeta({ locked: false }, { reload: true }) : null,
             },
             icon('lock', 12),
-            'Locked',
+            t('Locked'),
           )
         : null,
       trashed
@@ -348,7 +348,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
               type: 'button',
               onclick: () => shell.openShare(page.id),
             },
-            'Share',
+            t('Share'),
           ),
       trashed ? null : linkButton,
       trashed ? null : commentsButton,
@@ -358,8 +358,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         {
           class: 'icon-button',
           type: 'button',
-          title: 'Version history',
-          'aria-label': 'Version history',
+          title: t('Version history'),
+          'aria-label': t('Version history'),
           onclick: () => openHistory(),
         },
         icon('history', 16),
@@ -372,7 +372,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
           type: 'button',
           onclick: shell.toggleFocusMode,
         },
-        'Exit focus',
+        t('Exit focus'),
       ),
     ),
   );
@@ -385,11 +385,11 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   const title = h('textarea', {
     class: 'page-title',
     rows: 1,
-    placeholder: 'Untitled',
+    placeholder: t('Untitled'),
     value: page.title,
     readOnly: !editable,
     spellcheck: true,
-    'aria-label': 'Page title',
+    'aria-label': t('Page title'),
     maxLength: 300,
   });
   const banners = h('div');
@@ -425,7 +425,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         const cell = h(
           'div',
           { class: `row-prop-value${canChange ? ' is-editable' : ''}`, dataset: { prop: prop.id }, role: canChange ? 'button' : null },
-          shown ?? h('span', { class: 'row-prop-empty' }, 'Empty'),
+          shown ?? h('span', { class: 'row-prop-empty' }, t('Empty')),
         );
         if (canChange) {
           cell.addEventListener('click', () =>
@@ -440,7 +440,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                   row.props = saved.props;
                   emit('row-updated', { databaseId: row.database_id, rowId: page.id });
                 } catch (error) {
-                  toastError(error, 'Could not save the change');
+                  toastError(error, t('Could not save the change'));
                 }
               },
               onProperty: async (changed) => {
@@ -448,7 +448,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                 renderRowProps();
                 rowSchemaSave = api
                   .patch(rowUrl, { properties: row.properties })
-                  .catch((error) => toastError(error, 'Could not save the options'));
+                  .catch((error) => toastError(error, t('Could not save the options')));
                 await rowSchemaSave;
                 emit('row-updated', { databaseId: row.database_id, rowId: page.id });
               },
@@ -472,7 +472,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                 openMenu({
                   anchor: event.currentTarget,
                   items: [
-                    { heading: 'New property' },
+                    { heading: t('New property') },
                     ...ADDABLE_TYPES.map((type) => ({
                       label: TYPES[type].label,
                       icon: TYPES[type].icon,
@@ -487,7 +487,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                           renderRowProps();
                           emit('row-updated', { databaseId: row.database_id, rowId: page.id });
                         } catch (error) {
-                          toastError(error, 'Could not add the property');
+                          toastError(error, t('Could not add the property'));
                         }
                       },
                     })),
@@ -495,7 +495,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                 }),
             },
             icon('plus', 14),
-            'Add a property',
+            t('Add a property'),
           )
         : null,
     );
@@ -522,7 +522,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       if (page.row) emit('row-updated', { databaseId: page.row.database_id, rowId: page.id });
       return true;
     } catch (error) {
-      toastError(error, 'Could not update the page');
+      toastError(error, t('Could not update the page'));
       return false;
     }
   }
@@ -571,7 +571,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                 drawFonts();
               },
             },
-            h('span', { class: 'font-tile-sample' }, 'Ag'),
+            h('span', { class: 'font-tile-sample' }, t('Ag')),
             h('span', { class: 'font-tile-name' }, label),
           ),
         ),
@@ -587,11 +587,11 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       class: 'text-size-slider',
       'aria-label': t('Text size'),
     });
-    const label = h('span', { class: 'text-size-value' }, `${original} px`);
+    const label = h('span', { class: 'text-size-value' }, t('{original} px', { original }));
     const preview = (size) => {
       chosen = size;
       slider.value = size;
-      label.textContent = `${size} px`;
+      label.textContent = t('{size} px', { size });
       applyTextSize(size);
       for (const button of presets.children) {
         button.classList.toggle('is-on', Number(button.dataset.size) === size);
@@ -688,12 +688,12 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     replace(
       cover,
       image,
-      h('div', { class: 'cover-hint' }, 'Drag the image to reposition'),
+      h('div', { class: 'cover-hint' }, t('Drag the image to reposition')),
       h(
         'div',
         { class: 'cover-actions' },
-        h('button', { class: 'button button-small button-primary', type: 'button', onclick: () => finish(true) }, 'Save position'),
-        h('button', { class: 'button button-small', type: 'button', onclick: () => finish(false) }, 'Cancel'),
+        h('button', { class: 'button button-small button-primary', type: 'button', onclick: () => finish(true) }, t('Save position')),
+        h('button', { class: 'button button-small', type: 'button', onclick: () => finish(false) }, t('Cancel')),
       ),
     );
     cover.addEventListener(
@@ -738,7 +738,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     const file = await pickImage();
     if (!file) return;
     if (!isImageFile(file)) {
-      toast('Covers must be PNG, JPG, WebP or GIF images', { type: 'error' });
+      toast(t('Covers must be PNG, JPG, WebP or GIF images'), { type: 'error' });
       return;
     }
     try {
@@ -746,7 +746,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       await saveMeta({ cover_attachment_id: attachment.id });
       renderHead();
     } catch (error) {
-      toastError(error, 'Could not upload the cover');
+      toastError(error, t('Could not upload the cover'));
     }
   }
 
@@ -782,8 +782,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
           ? h(
               'div',
               { class: 'cover-actions' },
-              h('button', { class: 'button button-small', type: 'button', onclick: chooseCover }, 'Change cover'),
-              h('button', { class: 'button button-small', type: 'button', onclick: repositionCover }, 'Reposition'),
+              h('button', { class: 'button button-small', type: 'button', onclick: chooseCover }, t('Change cover')),
+              h('button', { class: 'button button-small', type: 'button', onclick: repositionCover }, t('Reposition')),
               h(
                 'button',
                 {
@@ -794,7 +794,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                     renderHead();
                   },
                 },
-                'Remove',
+                t('Remove'),
               ),
             )
           : null,
@@ -806,7 +806,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     if (page.icon) {
       const button = h(
         editable ? 'button' : 'div',
-        { class: 'page-icon', type: editable ? 'button' : null, title: editable ? 'Change icon' : null },
+        { class: 'page-icon', type: editable ? 'button' : null, title: editable ? t('Change icon') : null },
         page.icon,
       );
       if (editable) button.addEventListener('click', () => chooseIcon(button));
@@ -819,7 +819,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       'button',
       { class: 'button button-ghost button-small', type: 'button' },
       icon('smile', 14),
-      'Add icon',
+      t('Add icon'),
     );
     addIcon.addEventListener('click', () => chooseIcon(addIcon));
     replace(
@@ -838,7 +838,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
             'button',
             { class: 'button button-ghost button-small', type: 'button', onclick: chooseCover },
             icon('image-plus', 14),
-            'Add cover',
+            t('Add cover'),
           )
         : null,
     );
@@ -855,7 +855,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     if (title.value.includes('\n')) title.value = title.value.replace(/\n+/g, ' ');
     resizeTitle();
     page.title = title.value.trim();
-    if (!peek) document.title = `${page.title || 'Untitled'} · KamiSpace`;
+    if (!peek) document.title = `${page.title || t('Untitled')} · KamiSpace`;
     patchPage(page.id, { title: page.title });
     renderCrumbs();
     saveTitle();
@@ -893,7 +893,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   // -- banners --------------------------------------------------------------
 
   function showConflict(info) {
-    const who = info?.updated_by_name ? ` by ${info.updated_by_name}` : '';
+    const who = info?.updated_by_name ? t(' by {name}', { name: info.updated_by_name }) : '';
     const when = info?.updated_at ? ` ${timeAgo(info.updated_at)}` : '';
     replace(
       banners,
@@ -903,9 +903,9 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         h(
           'div',
           { class: 'page-banner-text' },
-          h('strong', null, 'This page was changed somewhere else'),
-          `${who}${when}. Your latest edits are not saved yet — choose which version to keep. `,
-          'The other one stays available in the version history.',
+          h('strong', null, t('This page was changed somewhere else')),
+          t('{who}{when}. Your latest edits are not saved yet — choose which version to keep. ', { who, when }),
+          t('The other one stays available in the version history.'),
         ),
         h(
           'button',
@@ -914,7 +914,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
             type: 'button',
             onclick: () => shell.reloadPage(),
           },
-          'Load their version',
+          t('Load their version'),
         ),
         h(
           'button',
@@ -926,7 +926,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
               await saver.overwrite();
             },
           },
-          'Keep my version',
+          t('Keep my version'),
         ),
       ),
     );
@@ -938,7 +938,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       h(
         'div',
         { class: 'page-banner' },
-        h('div', { class: 'page-banner-text' }, 'This page is in the recycle bin.'),
+        h('div', { class: 'page-banner-text' }, t('This page is in the recycle bin.')),
         page.can_edit
           ? h(
               'button',
@@ -950,7 +950,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                   shell.reloadPage();
                 },
               },
-              'Restore',
+              t('Restore'),
             )
           : null,
         page.can_manage
@@ -963,7 +963,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
                   if (await purgePage(page.id, page.title)) navigate('/trash', { replace: true });
                 },
               },
-              'Delete permanently',
+              t('Delete permanently'),
             )
           : null,
       ),
@@ -977,7 +977,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   renderCrumbs();
   renderStar();
   resizeTitle();
-  if (!peek) document.title = `${page.title || 'Untitled'} · KamiSpace`;
+  if (!peek) document.title = `${page.title || t('Untitled')} · KamiSpace`;
   // A new page starts at the top, without animating from the old position.
   container.scrollTo({ top: 0, behavior: 'instant' });
 
@@ -1007,7 +1007,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         await refreshTree();
         return created;
       } catch (error) {
-        toastError(error, 'Could not create the database');
+        toastError(error, t('Could not create the database'));
         return null;
       }
     },
@@ -1114,7 +1114,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         editor.commands.setContent(latest.content, { emitUpdate: false });
         saver?.reset(latest.revision);
         page.revision = latest.revision;
-        toast('Updated with the latest changes', { duration: 2500 });
+        toast(t('Updated with the latest changes'), { duration: 2500 });
       }
       if (latest.title !== page.title && document.activeElement !== title) {
         page.title = latest.title;
@@ -1188,19 +1188,19 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
 
   async function saveVersion() {
     const description = await promptDialog({
-      title: 'Save a version',
-      label: 'What changed? (optional)',
-      placeholder: 'e.g. Before the big rewrite',
-      confirmLabel: 'Save version',
+      title: t('Save a version'),
+      label: t('What changed? (optional)'),
+      placeholder: t('e.g. Before the big rewrite'),
+      confirmLabel: t('Save version'),
       required: false,
     });
     if (description === null) return;
     try {
       await flush();
       await api.post(`/api/pages/${page.id}/versions`, { description });
-      toast('Version saved', { type: 'success', duration: 2500 });
+      toast(t('Version saved'), { type: 'success', duration: 2500 });
     } catch (error) {
-      toastError(error, 'Could not save a version');
+      toastError(error, t('Could not save a version'));
     }
   }
 

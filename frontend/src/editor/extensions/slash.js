@@ -7,6 +7,7 @@ import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { applyBlock, filterBlocks } from '../blocks.js';
 import { createSuggestionRenderer } from './suggestion-menu.js';
+import { t } from '../../lib/i18n.js';
 
 export const slashKey = new PluginKey('slashCommands');
 
@@ -34,7 +35,7 @@ export const SlashCommands = Extension.create({
         },
         render: createSuggestionRenderer({
           className: '',
-          emptyText: 'No matching blocks',
+          emptyText: t('No matching blocks'),
           // Sections only make sense for the full list, not for search results.
           groupOf: (item, props) => (props.query ? null : item.group),
           onEscape: (view) => exitSuggestion(view, slashKey),

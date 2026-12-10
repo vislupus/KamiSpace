@@ -23,6 +23,7 @@ import {
   toSofia,
   weekday,
 } from './bgcalendar.js';
+import { t } from './i18n.js';
 
 export class FormulaError extends Error {}
 
@@ -119,7 +120,7 @@ function tokenize(source) {
         if (source[cursor] === '\\' && cursor + 1 < source.length) cursor += 1;
         text += source[cursor];
       }
-      if (cursor >= source.length) fail('A text is missing its closing quote');
+      if (cursor >= source.length) fail(t('A text is missing its closing quote'));
       tokens.push({ type: 'text', value: text, at: index, end: cursor + 1 });
       index = cursor + 1;
       continue;
@@ -134,7 +135,7 @@ function tokenize(source) {
       continue;
     }
     const symbol = SYMBOLS.find((item) => source.startsWith(item, index));
-    if (!symbol) fail(`Unexpected “${char}”`);
+    if (!symbol) fail(t('Unexpected “{char}”', { char }));
     tokens.push({ type: 'symbol', value: ALIASES[symbol] ?? symbol, at: index });
     index += symbol.length;
   }
@@ -154,7 +155,7 @@ function parse(source) {
     return true;
   };
   const expect = (value) => {
-    if (!take(value)) fail(peek() ? `Expected “${value}”` : `Something is missing at the end: “${value}”`);
+    if (!take(value)) fail(peek() ? t('Expected “{value}”', { value }) : t('Something is missing at the end: “{value}”', { value }));
   };
 
   function binary(level) {
@@ -184,7 +185,7 @@ function parse(source) {
 
   function primary() {
     const token = peek();
-    if (!token) fail('The formula is not finished');
+    if (!token) fail(t('The formula is not finished'));
     position += 1;
     if (token.type === 'number') return { type: 'value', value: token.value };
     if (token.type === 'text') return { type: 'value', value: token.value };
@@ -199,7 +200,7 @@ function parse(source) {
         if (lower === 'true') return { type: 'value', value: true };
         if (lower === 'false') return { type: 'value', value: false };
         if (lower === 'pi') return { type: 'value', value: Math.PI };
-        fail(`“${token.value}” is not known. A property is written prop("${token.value}")`);
+        fail(t('“{value}” is not known. A property is written prop("{value2}")', { value: token.value, value2: token.value }));
       }
       position += 1;
       const args = [];
@@ -210,24 +211,28 @@ function parse(source) {
       }
       if (lower === 'prop') {
         if (args.length !== 1 || args[0].type !== 'value' || typeof args[0].value !== 'string') {
-          fail('prop needs the name of a property in quotes: prop("Name")');
+          fail(t('prop needs the name of a property in quotes: prop("Name")'));
         }
         return { type: 'prop', name: args[0].value };
       }
       const definition = FUNCTIONS.get(lower);
-      if (!definition) fail(`There is no function “${token.value}”`);
+      if (!definition) fail(t('There is no function “{value}”', { value: token.value }));
       const [least, most] = definition.args;
       if (args.length < least || args.length > most) {
-        fail(`${definition.name} takes ${least === most ? least : most === Infinity ? `at least ${least}` : `${least} to ${most}`} value${most === 1 ? '' : 's'}`);
+        const count =
+          least === most ? String(least) : most === Infinity ? t('at least {least}', { least }) : t('{least} to {most}', { least, most });
+        fail(
+          t(most === 1 ? '{name} takes {count} value' : '{name} takes {count} values', { name: definition.name, count }),
+        );
       }
       return { type: 'call', definition, args };
     }
-    return fail(`Unexpected “${token.value}”`);
+    return fail(t('Unexpected “{value}”', { value: token.value }));
   }
 
-  if (!tokens.length) fail('The formula is empty');
+  if (!tokens.length) fail(t('The formula is empty'));
   const tree = binary(0);
-  if (position < tokens.length) fail(`Unexpected “${tokens[position].value}”`);
+  if (position < tokens.length) fail(t('Unexpected “{value}”', { value: tokens[position].value }));
   return tree;
 }
 
@@ -261,7 +266,7 @@ const UNITS = {
 
 function unit(value, name) {
   const key = UNITS[String(value ?? 'days').toLowerCase()];
-  return key ?? fail(`${name}: the unit is "days", "weeks", "months", "years", "hours" or "minutes"`);
+  return key ?? fail(t('{name}: the unit is "days", "weeks", "months", "years", "hours" or "minutes"', { name }));
 }
 
 function shift(moment, amount, by) {
@@ -318,7 +323,7 @@ function countDays(range, counts = () => true) {
   let [from, to] = range;
   const sign = from <= to ? 1 : -1;
   if (sign < 0) [from, to] = [to, from];
-  if (daysBetween(from, to) > MAX_SPAN) fail('The dates are too far apart');
+  if (daysBetween(from, to) > MAX_SPAN) fail(t('The dates are too far apart'));
   let total = 0;
   for (let current = from; current <= to; current = addDays(current, 1)) {
     if (counts(current)) total += 1;
@@ -357,107 +362,107 @@ const today = (scope) => scope.today ?? now().date;
  */
 const DEFINITIONS = [
   // Dates
-  ['days', [1, 2], 'Dates', 'days(date) · days(from, to)', 'Days in a date range, or from one date to another. Both ends are counted: Monday to Friday is 5.', (args) => countDays(span(args, 'days'))],
-  ['workdays', [1, 2], 'Dates', 'workdays(date) · workdays(from, to)', 'Like days, without Saturdays, Sundays and Bulgarian public holidays.', (args) => countDays(span(args, 'workdays'), (current) => !isDayOff(current))],
-  ['daysUntil', [1, 1], 'Dates', 'daysUntil(date)', 'Days from today to the date: 0 today, 1 tomorrow, negative when it has passed.', ofDate('daysUntil', (value, scope) => daysBetween(today(scope), day(value.start)))],
-  ['daysSince', [1, 1], 'Dates', 'daysSince(date)', 'Days from the date to today.', ofDate('daysSince', (value, scope) => daysBetween(day(value.start), today(scope)))],
-  ['dateBetween', [2, 3], 'Dates', 'dateBetween(later, earlier, "days")', 'The first date minus the second, in "days", "weeks", "months", "years", "hours" or "minutes".', (args) => {
+  ['days', [1, 2], t('Dates'), 'days(date) · days(from, to)', t('Days in a date range, or from one date to another. Both ends are counted: Monday to Friday is 5.'), (args) => countDays(span(args, 'days'))],
+  ['workdays', [1, 2], t('Dates'), 'workdays(date) · workdays(from, to)', t('Like days, without Saturdays, Sundays and Bulgarian public holidays.'), (args) => countDays(span(args, 'workdays'), (current) => !isDayOff(current))],
+  ['daysUntil', [1, 1], t('Dates'), 'daysUntil(date)', t('Days from today to the date: 0 today, 1 tomorrow, negative when it has passed.'), ofDate('daysUntil', (value, scope) => daysBetween(today(scope), day(value.start)))],
+  ['daysSince', [1, 1], t('Dates'), 'daysSince(date)', t('Days from the date to today.'), ofDate('daysSince', (value, scope) => daysBetween(day(value.start), today(scope)))],
+  ['dateBetween', [2, 3], t('Dates'), 'dateBetween(later, earlier, "days")', t('The first date minus the second, in "days", "weeks", "months", "years", "hours" or "minutes".'), (args) => {
     const later = date(args[0], 'dateBetween');
     const earlier = date(args[1], 'dateBetween');
     return later === null || earlier === null ? null : between(later.start, earlier.start, unit(args[2], 'dateBetween'));
   }],
-  ['hours', [1, 2], 'Dates', 'hours(date) · hours(from, to)', 'Hours from the start to the end of a date with times.', (args) => {
+  ['hours', [1, 2], t('Dates'), 'hours(date) · hours(from, to)', t('Hours from the start to the end of a date with times.'), (args) => {
     const first = date(args[0], 'hours');
     const second = args.length > 1 ? date(args[1], 'hours') : first;
     if (first === null || second === null) return null;
     const end = args.length > 1 ? second.start : (first.end ?? first.start);
     return finite((fromSofia(withTime(end)) - fromSofia(withTime(first.start))) / 3_600_000);
   }],
-  ['dateAdd', [2, 3], 'Dates', 'dateAdd(date, 7, "days")', 'The date moved later by a number of days, weeks, months, years, hours or minutes.', (args) => {
+  ['dateAdd', [2, 3], t('Dates'), 'dateAdd(date, 7, "days")', t('The date moved later by a number of days, weeks, months, years, hours or minutes.'), (args) => {
     const value = date(args[0], 'dateAdd');
     const amount = number(args[1], 'dateAdd');
     return value === null || amount === null ? null : add(value, amount, unit(args[2], 'dateAdd'));
   }],
-  ['dateSubtract', [2, 3], 'Dates', 'dateSubtract(date, 7, "days")', 'The date moved earlier.', (args) => {
+  ['dateSubtract', [2, 3], t('Dates'), 'dateSubtract(date, 7, "days")', t('The date moved earlier.'), (args) => {
     const value = date(args[0], 'dateSubtract');
     const amount = number(args[1], 'dateSubtract');
     return value === null || amount === null ? null : add(value, -amount, unit(args[2], 'dateSubtract'));
   }],
-  ['start', [1, 1], 'Dates', 'start(date)', 'The first day of a date range.', ofDate('start', (value) => dateValue(value.start))],
-  ['end', [1, 1], 'Dates', 'end(date)', 'The last day of a date range (the date itself when it has no end).', ofDate('end', (value) => dateValue(value.end ?? value.start))],
-  ['today', [0, 0], 'Dates', 'today()', 'Today, in Sofia.', (_args, scope) => dateValue(today(scope))],
-  ['now', [0, 0], 'Dates', 'now()', 'This minute, in Sofia.', (_args, scope) => dateValue(scope.now ?? `${now().date}T${now().time}`)],
-  ['year', [1, 1], 'Dates', 'year(date)', 'The year of a date.', ofDate('year', (value) => parts(value.start).year)],
-  ['month', [1, 1], 'Dates', 'month(date)', 'The month of a date, 1 to 12.', ofDate('month', (value) => parts(value.start).month)],
-  ['day', [1, 1], 'Dates', 'day(date)', 'The day of the month.', ofDate('day', (value) => parts(value.start).day)],
-  ['weekday', [1, 1], 'Dates', 'weekday(date)', 'The day of the week: 1 is Monday, 7 is Sunday.', ofDate('weekday', (value) => weekday(day(value.start)))],
-  ['week', [1, 1], 'Dates', 'week(date)', 'The ISO week of the year.', ofDate('week', (value) => isoWeek(day(value.start)).week)],
-  ['isWorkday', [1, 1], 'Dates', 'isWorkday(date)', 'True unless the day is a Saturday, a Sunday or a public holiday.', ofDate('isWorkday', (value) => !isDayOff(day(value.start)))],
-  ['formatDate', [1, 1], 'Dates', 'formatDate(date)', 'The date as text: 23.11.2026.', ofDate('formatDate', (value) => toText(value))],
+  ['start', [1, 1], t('Dates'), 'start(date)', t('The first day of a date range.'), ofDate('start', (value) => dateValue(value.start))],
+  ['end', [1, 1], t('Dates'), 'end(date)', t('The last day of a date range (the date itself when it has no end).'), ofDate('end', (value) => dateValue(value.end ?? value.start))],
+  ['today', [0, 0], t('Dates'), 'today()', t('Today, in Sofia.'), (_args, scope) => dateValue(today(scope))],
+  ['now', [0, 0], t('Dates'), 'now()', t('This minute, in Sofia.'), (_args, scope) => dateValue(scope.now ?? `${now().date}T${now().time}`)],
+  ['year', [1, 1], t('Dates'), 'year(date)', t('The year of a date.'), ofDate('year', (value) => parts(value.start).year)],
+  ['month', [1, 1], t('Dates'), 'month(date)', t('The month of a date, 1 to 12.'), ofDate('month', (value) => parts(value.start).month)],
+  ['day', [1, 1], t('Dates'), 'day(date)', t('The day of the month.'), ofDate('day', (value) => parts(value.start).day)],
+  ['weekday', [1, 1], t('Dates'), 'weekday(date)', t('The day of the week: 1 is Monday, 7 is Sunday.'), ofDate('weekday', (value) => weekday(day(value.start)))],
+  ['week', [1, 1], t('Dates'), 'week(date)', t('The ISO week of the year.'), ofDate('week', (value) => isoWeek(day(value.start)).week)],
+  ['isWorkday', [1, 1], t('Dates'), 'isWorkday(date)', t('True unless the day is a Saturday, a Sunday or a public holiday.'), ofDate('isWorkday', (value) => !isDayOff(day(value.start)))],
+  ['formatDate', [1, 1], t('Dates'), 'formatDate(date)', t('The date as text: 23.11.2026.'), ofDate('formatDate', (value) => toText(value))],
 
   // Numbers
-  ['round', [1, 2], 'Numbers', 'round(number, 2)', 'Rounded to a number of decimals (none when left out).', (args) => {
+  ['round', [1, 2], t('Numbers'), 'round(number, 2)', t('Rounded to a number of decimals (none when left out).'), (args) => {
     const value = number(args[0], 'round');
     return value === null ? null : round(value, number(args[1] ?? 0, 'round'));
   }],
-  ['floor', [1, 1], 'Numbers', 'floor(number)', 'Rounded down.', one('floor', Math.floor)],
-  ['ceil', [1, 1], 'Numbers', 'ceil(number)', 'Rounded up.', one('ceil', Math.ceil)],
-  ['abs', [1, 1], 'Numbers', 'abs(number)', 'Without its sign.', one('abs', Math.abs)],
-  ['sqrt', [1, 1], 'Numbers', 'sqrt(number)', 'The square root.', one('sqrt', Math.sqrt)],
-  ['pow', [2, 2], 'Numbers', 'pow(number, 2)', 'Raised to a power (also written number ^ 2).', (args) => {
+  ['floor', [1, 1], t('Numbers'), 'floor(number)', t('Rounded down.'), one('floor', Math.floor)],
+  ['ceil', [1, 1], t('Numbers'), 'ceil(number)', t('Rounded up.'), one('ceil', Math.ceil)],
+  ['abs', [1, 1], t('Numbers'), 'abs(number)', t('Without its sign.'), one('abs', Math.abs)],
+  ['sqrt', [1, 1], t('Numbers'), 'sqrt(number)', t('The square root.'), one('sqrt', Math.sqrt)],
+  ['pow', [2, 2], t('Numbers'), 'pow(number, 2)', t('Raised to a power (also written number ^ 2).'), (args) => {
     const base = number(args[0], 'pow');
     const exponent = number(args[1], 'pow');
     return base === null || exponent === null ? null : finite(base ** exponent);
   }],
-  ['mod', [2, 2], 'Numbers', 'mod(number, 7)', 'What is left after dividing.', (args) => {
+  ['mod', [2, 2], t('Numbers'), 'mod(number, 7)', t('What is left after dividing.'), (args) => {
     const left = number(args[0], 'mod');
     const right = number(args[1], 'mod');
     return left === null || right === null || right === 0 ? null : finite(left % right);
   }],
-  ['min', [1, Infinity], 'Numbers', 'min(a, b, …)', 'The smallest of the numbers.', (args) => {
+  ['min', [1, Infinity], t('Numbers'), 'min(a, b, …)', t('The smallest of the numbers.'), (args) => {
     const list = numbers(args, 'min');
     return list.length ? Math.min(...list) : null;
   }],
-  ['max', [1, Infinity], 'Numbers', 'max(a, b, …)', 'The largest of the numbers.', (args) => {
+  ['max', [1, Infinity], t('Numbers'), 'max(a, b, …)', t('The largest of the numbers.'), (args) => {
     const list = numbers(args, 'max');
     return list.length ? Math.max(...list) : null;
   }],
-  ['sum', [1, Infinity], 'Numbers', 'sum(a, b, …)', 'The numbers added up; empty ones are skipped.', (args) => {
+  ['sum', [1, Infinity], t('Numbers'), 'sum(a, b, …)', t('The numbers added up; empty ones are skipped.'), (args) => {
     const list = numbers(args, 'sum');
     return list.length ? finite(list.reduce((total, value) => total + value, 0)) : null;
   }],
-  ['average', [1, Infinity], 'Numbers', 'average(a, b, …)', 'The mean of the numbers; empty ones are skipped.', (args) => {
+  ['average', [1, Infinity], t('Numbers'), 'average(a, b, …)', t('The mean of the numbers; empty ones are skipped.'), (args) => {
     const list = numbers(args, 'average');
     return list.length ? finite(list.reduce((total, value) => total + value, 0) / list.length) : null;
   }],
-  ['percent', [2, 3], 'Numbers', 'percent(part, whole)', 'The part as a percentage of the whole, to one decimal.', (args) => {
+  ['percent', [2, 3], t('Numbers'), 'percent(part, whole)', t('The part as a percentage of the whole, to one decimal.'), (args) => {
     const part = number(args[0], 'percent');
     const whole = number(args[1], 'percent');
     return part === null || !whole ? null : round((part / whole) * 100, number(args[2] ?? 1, 'percent'));
   }],
-  ['toNumber', [1, 1], 'Numbers', 'toNumber(value)', 'A text such as "12,5" as a number.', (args) => toNumber(args[0])],
+  ['toNumber', [1, 1], t('Numbers'), 'toNumber(value)', t('A text such as "12,5" as a number.'), (args) => toNumber(args[0])],
 
   // Logic
-  ['if', [2, 3], 'Logic', 'if(condition, then, otherwise)', 'One value when the condition holds, another when it does not.', null],
-  ['empty', [1, 1], 'Logic', 'empty(value)', 'True when there is no value.', (args) => isNothing(args[0])],
-  ['not', [1, 1], 'Logic', 'not(value)', 'True becomes false and the other way round (also written not value).', (args) => !truthy(args[0])],
-  ['and', [1, Infinity], 'Logic', 'and(a, b, …)', 'True when all of them are (also written a and b).', (args) => args.every(truthy)],
-  ['or', [1, Infinity], 'Logic', 'or(a, b, …)', 'True when at least one is (also written a or b).', (args) => args.some(truthy)],
+  ['if', [2, 3], t('Logic'), 'if(condition, then, otherwise)', t('One value when the condition holds, another when it does not.'), null],
+  ['empty', [1, 1], t('Logic'), 'empty(value)', t('True when there is no value.'), (args) => isNothing(args[0])],
+  ['not', [1, 1], t('Logic'), 'not(value)', t('True becomes false and the other way round (also written not value).'), (args) => !truthy(args[0])],
+  ['and', [1, Infinity], t('Logic'), 'and(a, b, …)', t('True when all of them are (also written a and b).'), (args) => args.every(truthy)],
+  ['or', [1, Infinity], t('Logic'), 'or(a, b, …)', t('True when at least one is (also written a or b).'), (args) => args.some(truthy)],
 
   // Text
-  ['concat', [1, Infinity], 'Text', 'concat(a, b, …)', 'The values joined into one text (also written a + b).', (args) => args.map(toText).join('')],
-  ['join', [1, 2], 'Text', 'join(list, ", ")', 'The entries of a multi-select or of people, joined with a separator.', (args) => (isList(args[0]) ? args[0] : [args[0]]).map(toText).filter(Boolean).join(toText(args[1] ?? ', '))],
-  ['length', [1, 1], 'Text', 'length(value)', 'The number of characters of a text, or of entries of a list.', (args) => (isList(args[0]) ? args[0].length : [...toText(args[0])].length)],
-  ['lower', [1, 1], 'Text', 'lower(text)', 'In small letters.', (args) => toText(args[0]).toLowerCase()],
-  ['upper', [1, 1], 'Text', 'upper(text)', 'In capital letters.', (args) => toText(args[0]).toUpperCase()],
-  ['trim', [1, 1], 'Text', 'trim(text)', 'Without spaces at the ends.', (args) => toText(args[0]).trim()],
-  ['contains', [2, 2], 'Text', 'contains(text, "part")', 'True when the text (or the list) contains the part; capitals do not matter.', (args) => {
+  ['concat', [1, Infinity], t('Text'), 'concat(a, b, …)', t('The values joined into one text (also written a + b).'), (args) => args.map(toText).join('')],
+  ['join', [1, 2], t('Text'), 'join(list, ", ")', t('The entries of a multi-select or of people, joined with a separator.'), (args) => (isList(args[0]) ? args[0] : [args[0]]).map(toText).filter(Boolean).join(toText(args[1] ?? ', '))],
+  ['length', [1, 1], t('Text'), 'length(value)', t('The number of characters of a text, or of entries of a list.'), (args) => (isList(args[0]) ? args[0].length : [...toText(args[0])].length)],
+  ['lower', [1, 1], t('Text'), 'lower(text)', t('In small letters.'), (args) => toText(args[0]).toLowerCase()],
+  ['upper', [1, 1], t('Text'), 'upper(text)', t('In capital letters.'), (args) => toText(args[0]).toUpperCase()],
+  ['trim', [1, 1], t('Text'), 'trim(text)', t('Without spaces at the ends.'), (args) => toText(args[0]).trim()],
+  ['contains', [2, 2], t('Text'), 'contains(text, "part")', t('True when the text (or the list) contains the part; capitals do not matter.'), (args) => {
     const needle = toText(args[1]).toLowerCase();
     if (isList(args[0])) return args[0].some((item) => toText(item).toLowerCase() === needle);
     return needle !== '' && toText(args[0]).toLowerCase().includes(needle);
   }],
-  ['replace', [3, 3], 'Text', 'replace(text, "old", "new")', 'Every “old” in the text replaced by “new”.', (args) => (toText(args[1]) ? toText(args[0]).split(toText(args[1])).join(toText(args[2])) : toText(args[0]))],
-  ['format', [1, 1], 'Text', 'format(value)', 'Any value as text.', (args) => toText(args[0])],
+  ['replace', [3, 3], t('Text'), 'replace(text, "old", "new")', t('Every “old” in the text replaced by “new”.'), (args) => (toText(args[1]) ? toText(args[0]).split(toText(args[1])).join(toText(args[2])) : toText(args[0]))],
+  ['format', [1, 1], t('Text'), 'format(value)', t('Any value as text.'), (args) => toText(args[0])],
 ];
 
 const FUNCTIONS = new Map(
@@ -572,7 +577,7 @@ export function evaluate(source, scope) {
     return { value: isNothing(value) ? null : value };
   } catch (failure) {
     if (failure instanceof FormulaError) return { error: failure.message };
-    if (failure instanceof RangeError) return { error: 'The formula refers to itself' };
+    if (failure instanceof RangeError) return { error: t('The formula refers to itself') };
     throw failure;
   }
 }

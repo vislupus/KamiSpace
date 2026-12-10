@@ -87,7 +87,7 @@ export function renderTable(ctx) {
         draggedHeader = null;
       });
 
-      const grip = h('div', { class: 'db-resize', title: 'Drag to resize', 'aria-hidden': 'true' });
+      const grip = h('div', { class: 'db-resize', title: t('Drag to resize'), 'aria-hidden': 'true' });
       grip.addEventListener('pointerdown', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -119,8 +119,8 @@ export function renderTable(ctx) {
           {
             class: 'db-th db-th-add',
             type: 'button',
-            title: 'Add a property',
-            'aria-label': 'Add a property',
+            title: t('Add a property'),
+            'aria-label': t('Add a property'),
             onclick: (event) => ctx.addProperty(event.currentTarget),
           },
           icon('plus', 15),
@@ -211,8 +211,8 @@ export function renderTable(ctx) {
           class: 'db-row-handle',
           type: 'button',
           draggable: !ctx.sorted,
-          title: ctx.sorted ? 'Click for options (remove the sort to reorder)' : 'Drag to move, click for options',
-          'aria-label': 'Row options',
+          title: ctx.sorted ? t('Click for options (remove the sort to reorder)') : t('Drag to move, click for options'),
+          'aria-label': t('Row options'),
         },
         icon('grip', 14),
       );
@@ -220,7 +220,7 @@ export function renderTable(ctx) {
       handle.addEventListener('dragstart', (event) => {
         draggedRow = row;
         event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', row.title || 'Untitled');
+        event.dataTransfer.setData('text/plain', row.title || t('Untitled'));
         event.dataTransfer.setDragImage(line, 0, 0);
       });
       handle.addEventListener('dragend', () => {
@@ -274,7 +274,7 @@ export function renderTable(ctx) {
           {
             class: 'db-open-row',
             type: 'button',
-            title: 'Open in side peek (Ctrl+click: new tab)',
+            title: t('Open in side peek (Ctrl+click: new tab)'),
             onclick: (event) => {
               event.stopPropagation();
               ctx.openRow(row, event);
@@ -286,7 +286,7 @@ export function renderTable(ctx) {
             },
           },
           icon('external', 12),
-          'Open',
+          t('Open'),
         );
         cell.append(open);
         // A viewer cannot edit, so the whole cell opens the page.
@@ -310,9 +310,9 @@ export function renderTable(ctx) {
 
   // -- footer ---------------------------------------------------------------------
   const addButton = canEdit
-    ? h('button', { class: 'db-add-row', type: 'button', onclick: () => ctx.addRow() }, icon('plus', 14), 'New page')
+    ? h('button', { class: 'db-add-row', type: 'button', onclick: () => ctx.addRow() }, icon('plus', 14), t('New page'))
     : null;
-  const emptyNote = h('div', { class: 'db-empty', hidden: true }, 'No rows match the filters or the search.');
+  const emptyNote = h('div', { class: 'db-empty', hidden: true }, t('No rows match the filters or the search.'));
   const calc = view.calc ?? {};
 
   function renderCalc() {
@@ -329,7 +329,7 @@ export function renderTable(ctx) {
           name
             ? [h('span', { class: 'db-calc-label' }, label), h('span', { class: 'db-calc-value' }, result ?? '–')]
             : canEdit
-              ? h('span', { class: 'db-calc-label' }, 'Calculate')
+              ? h('span', { class: 'db-calc-label' }, t('Calculate'))
               : null,
         );
         if (canEdit) {
@@ -337,7 +337,7 @@ export function renderTable(ctx) {
             openMenu({
               anchor: cell,
               items: [
-                { label: 'None', checked: !name, onSelect: () => ctx.changeView({ calc: { ...calc, [prop.id]: undefined } }) },
+                { label: t('None'), checked: !name, onSelect: () => ctx.changeView({ calc: { ...calc, [prop.id]: undefined } }) },
                 ...CALCULATIONS.map(([key, text]) => ({
                   label: text,
                   checked: key === name,
