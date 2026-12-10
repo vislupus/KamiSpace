@@ -3,6 +3,7 @@ import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { fileExtension, formatBytes } from '../../lib/util.js';
 import { fileUrl } from './image.js';
+import { t } from '../../lib/i18n.js';
 
 function iconFor(name, mime) {
   const extension = fileExtension(name);
@@ -120,7 +121,7 @@ export const Attachment = Node.create({
                   type: 'button',
                   onclick: () => setPreview(!preview),
                 },
-                preview ? 'Hide preview' : 'Preview',
+                preview ? t('Hide preview') : t('Preview'),
               )
             : null,
           h(
@@ -129,8 +130,8 @@ export const Attachment = Node.create({
               class: 'icon-button',
               href: `${url}?download=1`,
               download: name,
-              title: 'Download',
-              'aria-label': `Download ${name}`,
+              title: t('Download'),
+              'aria-label': t('Download {name}', { name }),
             },
             icon('download', 16),
           ),

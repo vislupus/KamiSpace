@@ -82,7 +82,6 @@ test('changing the text size moves everything at once, also with animations swit
   await page.goto(`/p/${created.id}`);
   await page.getByRole('button', { name: 'Page menu' }).last().click();
   await page.locator('.menu-item', { hasText: 'Appearance & layout' }).click();
-  await page.getByRole('menuitem', { name: /Text size/ }).click();
   const preset = (name) => page.locator('.text-size-presets button', { hasText: new RegExp(`^${name}$`) });
   // The same layout whichever size it is reached from: up or down.
   for (const [name, size] of [['Large', 18], ['Larger', 20], ['Large', 18], ['Default', 16], ['Large', 18]]) {

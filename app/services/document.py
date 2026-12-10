@@ -35,7 +35,19 @@ CALLOUT_VARIANTS = {"info", "success", "warning", "danger", "note"}
 # Named colours; the stylesheet maps them to values for each theme.
 COLORS = {"gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"}
 
-TEXT_MARKS = {"bold", "italic", "strike", "code", "underline", "link", "textColor", "highlight"}
+TEXT_MARKS = {
+    "bold",
+    "italic",
+    "strike",
+    "code",
+    "underline",
+    "link",
+    "textColor",
+    "highlight",
+    # A passage somebody commented on; the id is that of the discussion.
+    "comment",
+}
+_COMMENT_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}$")
 MAX_LATEX = 10_000
 
 BLOCK_NODES = {
@@ -233,6 +245,11 @@ def _clean_marks(marks: Any) -> list[dict[str, Any]]:
             attrs = mark.get("attrs") if isinstance(mark.get("attrs"), dict) else {}
             if attrs.get("color") in COLORS:
                 cleaned.append({"type": mark_type, "attrs": {"color": attrs["color"]}})
+        elif mark_type == "comment":
+            attrs = mark.get("attrs") if isinstance(mark.get("attrs"), dict) else {}
+            key = attrs.get("id")
+            if isinstance(key, str) and _COMMENT_KEY_RE.match(key):
+                cleaned.append({"type": "comment", "attrs": {"id": key}})
         else:
             cleaned.append({"type": mark_type})
     return cleaned
@@ -466,4 +483,18 @@ def remap_page_links(doc: dict[str, Any], id_map: dict[int, int]) -> dict[str, A
             attrs = node.get("attrs") or {}
             if attrs.get("pageId") in id_map:
                 attrs["pageId"] = id_map[attrs["pageId"]]
+    return result
+
+
+def without_comment_marks(doc: dict[str, Any]) -> dict[str, Any]:
+    """A copy of a document in which no passage is marked as commented on."""
+    result = copy.deepcopy(doc)
+    for node in iter_nodes(result):
+        marks = node.get("marks")
+        if isinstance(marks, list) and any(mark.get("type") == "comment" for mark in marks):
+            kept = [mark for mark in marks if mark.get("type") != "comment"]
+            if kept:
+                node["marks"] = kept
+            else:
+                node.pop("marks", None)
     return result

@@ -23,6 +23,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
+import { t } from '../../lib/i18n.js';
 
 const DRAG_START = 5; // pixels before a press on a handle becomes a drag
 const COLUMN_STEP = 110; // pixels of dragging per column added or removed
@@ -70,10 +71,10 @@ class TableControlsView {
     this.busy = false; // a menu is open or something is being dragged
     this.hideTimer = 0;
 
-    this.columnHandle = this.handle('column', 'Column: click for options, drag to move');
-    this.rowHandle = this.handle('row', 'Row: click for options, drag to move');
-    this.addColumn = this.bar('column', 'Click to add a column, drag to add or remove several');
-    this.addRow = this.bar('row', 'Click to add a row, drag to add or remove several');
+    this.columnHandle = this.handle('column', t('Column: click for options, drag to move'));
+    this.rowHandle = this.handle('row', t('Row: click for options, drag to move'));
+    this.addColumn = this.bar('column', t('Click to add a column, drag to add or remove several'));
+    this.addRow = this.bar('row', t('Click to add a row, drag to add or remove several'));
     this.indicator = h('div', { class: 'table-move-line', hidden: true });
     this.elements = [this.columnHandle, this.rowHandle, this.addColumn, this.addRow];
     this.container.append(...this.elements, this.indicator);
@@ -107,30 +108,30 @@ class TableControlsView {
     openMenu({
       anchor: () => point,
       items: [
-        { label: 'Insert row above', icon: 'row-add', onSelect: () => this.run(cell, 'addRowBefore') },
-        { label: 'Insert row below', icon: 'row-add', onSelect: () => this.run(cell, 'addRowAfter') },
-        { label: 'Insert column left', icon: 'column-add', onSelect: () => this.run(cell, 'addColumnBefore') },
-        { label: 'Insert column right', icon: 'column-add', onSelect: () => this.run(cell, 'addColumnAfter') },
+        { label: t('Insert row above'), icon: 'row-add', onSelect: () => this.run(cell, 'addRowBefore') },
+        { label: t('Insert row below'), icon: 'row-add', onSelect: () => this.run(cell, 'addRowAfter') },
+        { label: t('Insert column left'), icon: 'column-add', onSelect: () => this.run(cell, 'addColumnBefore') },
+        { label: t('Insert column right'), icon: 'column-add', onSelect: () => this.run(cell, 'addColumnAfter') },
         { separator: true },
-        { label: 'Clear row', icon: 'x', onSelect: () => this.clear(found, 'row', row) },
-        { label: 'Clear column', icon: 'x', onSelect: () => this.clear(found, 'column', column) },
+        { label: t('Clear row'), icon: 'x', onSelect: () => this.clear(found, 'row', row) },
+        { label: t('Clear column'), icon: 'x', onSelect: () => this.clear(found, 'column', column) },
         { separator: true },
         {
-          label: 'Header row',
+          label: t('Header row'),
           icon: 'rows',
           checked: rowIsHeader(map, table, 0),
           onSelect: () => this.run(cell, 'toggleHeaderRow'),
         },
         {
-          label: 'Header column',
+          label: t('Header column'),
           icon: 'columns',
           checked: columnIsHeader(map, table, 0),
           onSelect: () => this.run(cell, 'toggleHeaderColumn'),
         },
         { separator: true },
-        map.height > 1 ? { label: 'Delete row', icon: 'trash-2', danger: true, onSelect: () => this.run(cell, 'deleteRow') } : null,
-        map.width > 1 ? { label: 'Delete column', icon: 'trash-2', danger: true, onSelect: () => this.run(cell, 'deleteColumn') } : null,
-        { label: 'Delete table', icon: 'trash-2', danger: true, onSelect: () => this.run(cell, 'deleteTable') },
+        map.height > 1 ? { label: t('Delete row'), icon: 'trash-2', danger: true, onSelect: () => this.run(cell, 'deleteRow') } : null,
+        map.width > 1 ? { label: t('Delete column'), icon: 'trash-2', danger: true, onSelect: () => this.run(cell, 'deleteColumn') } : null,
+        { label: t('Delete table'), icon: 'trash-2', danger: true, onSelect: () => this.run(cell, 'deleteTable') },
       ],
       onClose: () => {
         this.busy = false;
@@ -154,7 +155,7 @@ class TableControlsView {
   bar(axis, title) {
     const el = h(
       'button',
-      { class: `table-add table-add-${axis}`, type: 'button', title, 'aria-label': axis === 'column' ? 'Add a column' : 'Add a row', contentEditable: 'false' },
+      { class: `table-add table-add-${axis}`, type: 'button', title, 'aria-label': axis === 'column' ? t('Add a column') : t('Add a row'), contentEditable: 'false' },
       icon('plus', 13),
     );
     el.addEventListener('mousedown', (event) => event.preventDefault());
@@ -329,6 +330,9 @@ class TableControlsView {
         if (after && axis === 'row') {
           const cell = after.map.map[(after.map.height - 1) * after.map.width];
           this.editor.commands.setTextSelection(start + cell + 2);
+          // Tiptap's focus() waits a frame when the editor had no focus:
+          // a key pressed right away would be lost.
+          this.view.focus();
         }
       }
       requestAnimationFrame(() => this.place());
@@ -422,7 +426,7 @@ class TableControlsView {
       items: [
         index === 0
           ? {
-              label: isColumn ? 'Header column' : 'Header row',
+              label: isColumn ? t('Header column') : t('Header row'),
               icon: isColumn ? 'columns' : 'rows',
               checked: header,
               onSelect: () => this.run(cell, isColumn ? 'toggleHeaderColumn' : 'toggleHeaderRow'),
@@ -430,19 +434,19 @@ class TableControlsView {
           : null,
         index === 0 ? { separator: true } : null,
         {
-          label: isColumn ? 'Insert left' : 'Insert above',
+          label: isColumn ? t('Insert left') : t('Insert above'),
           icon: isColumn ? 'column-add' : 'row-add',
           onSelect: () => this.run(cell, isColumn ? 'addColumnBefore' : 'addRowBefore'),
         },
         {
-          label: isColumn ? 'Insert right' : 'Insert below',
+          label: isColumn ? t('Insert right') : t('Insert below'),
           icon: isColumn ? 'column-add' : 'row-add',
           onSelect: () => this.run(cell, isColumn ? 'addColumnAfter' : 'addRowAfter'),
         },
-        { label: 'Clear contents', icon: 'x', onSelect: () => this.clear(found, axis, index) },
+        { label: t('Clear contents'), icon: 'x', onSelect: () => this.clear(found, axis, index) },
         { separator: true },
         {
-          label: only ? 'Delete table' : isColumn ? 'Delete column' : 'Delete row',
+          label: only ? t('Delete table') : isColumn ? t('Delete column') : t('Delete row'),
           icon: 'trash-2',
           danger: true,
           onSelect: () => this.run(cell, only ? 'deleteTable' : isColumn ? 'deleteColumn' : 'deleteRow'),

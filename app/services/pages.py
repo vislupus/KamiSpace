@@ -41,6 +41,7 @@ from app.services.document import (
     extract_text,
     remap_page_links,
     sanitize_document,
+    without_comment_marks,
 )
 from app.services.permissions import Access, PageNode, role_at_least
 
@@ -335,6 +336,7 @@ def page_detail(db: Session, access: Access, page: Page) -> dict[str, Any]:
         "font": page.font,
         "text_size": page.text_size,
         "full_width": page.full_width,
+        "show_toc": page.show_toc,
         "locked": page.locked,
         "kind": page.kind,
         "row": databases.row_context(db, access, page),
@@ -367,7 +369,7 @@ def update_meta(
     # A locked page only accepts being unlocked.
     if page.locked and set(fields) - {"locked"}:
         raise Locked()
-    for name in ("cover_position", "font", "text_size", "full_width", "locked"):
+    for name in ("cover_position", "font", "text_size", "full_width", "show_toc", "locked"):
         if fields.get(name) is not None:
             setattr(page, name, fields[name])
     title_changed = False
@@ -605,10 +607,12 @@ def duplicate_page(db: Session, access: Access, page_id: int) -> Page:
             font=original.font,
             text_size=original.text_size,
             full_width=original.full_width,
+            show_toc=original.show_toc,
             kind=original.kind,
             db_schema=copy.deepcopy(original.db_schema),
             props=copy.deepcopy(original.props),
-            content=copy.deepcopy(original.content),
+            # The discussions stay with the original; so do their marks.
+            content=without_comment_marks(original.content),
             revision=1,
             position=position,
             owner_id=user.id,

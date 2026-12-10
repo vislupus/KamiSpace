@@ -7,6 +7,7 @@ import { debounce } from '../lib/util.js';
 import { createPage, openPage, wantsNewTab } from './actions.js';
 import { navigate, pagePath } from './router.js';
 import { ancestorsOf, getPage, pageTitle, personalWorkspace, store } from './store.js';
+import { t } from '../lib/i18n.js';
 
 const MARK_START = '';
 const MARK_END = '';
@@ -37,12 +38,12 @@ export function openSearch() {
   const input = h('input', {
     class: 'palette-input',
     type: 'text',
-    placeholder: 'Search pages…',
+    placeholder: t('Search pages…'),
     autofocus: true,
     spellcheck: false,
     autocomplete: 'off',
     role: 'combobox',
-    'aria-label': 'Search pages',
+    'aria-label': t('Search pages'),
     'aria-expanded': 'true',
     'aria-controls': 'palette-results',
   });
@@ -86,7 +87,7 @@ export function openSearch() {
 
   function render(heading) {
     if (!items.length) {
-      replace(results, h('div', { class: 'palette-empty' }, 'No pages found'));
+      replace(results, h('div', { class: 'palette-empty' }, t('No pages found')));
       return;
     }
     replace(
@@ -107,7 +108,7 @@ export function openSearch() {
             h(
               'div',
               { class: 'palette-title' },
-              item.kind === 'create' ? `Create page “${item.query}”` : item.title || 'Untitled',
+              item.kind === 'create' ? t('Create page “{query}”', { query: item.query }) : item.title || t('Untitled'),
               item.path?.length ? h('span', { class: 'palette-path' }, item.path.join(' / ')) : null,
             ),
             item.snippet ? h('div', { class: 'palette-snippet' }, highlighted(item.snippet)) : null,
@@ -157,8 +158,8 @@ export function openSearch() {
       request?.abort();
       items = recentItems();
       active = 0;
-      if (items.length) render('Recently opened');
-      else replace(results, h('div', { class: 'palette-empty' }, 'Type to search your pages'));
+      if (items.length) render(t('Recently opened'));
+      else replace(results, h('div', { class: 'palette-empty' }, t('Type to search your pages')));
       return;
     }
     search(query);
@@ -186,9 +187,9 @@ export function openSearch() {
       h(
         'div',
         { class: 'palette-footer' },
-        h('span', null, h('span', { class: 'kbd' }, '↑↓'), ' navigate'),
-        h('span', null, h('span', { class: 'kbd' }, '↵'), ' open'),
-        h('span', null, h('span', { class: 'kbd' }, 'Esc'), ' close'),
+        h('span', null, h('span', { class: 'kbd' }, '↑↓'), t(' navigate')),
+        h('span', null, h('span', { class: 'kbd' }, '↵'), t(' open')),
+        h('span', null, h('span', { class: 'kbd' }, 'Esc'), t(' close')),
       ),
     ],
     onClose: () => {
@@ -197,7 +198,7 @@ export function openSearch() {
       request?.abort();
     },
   });
-  modal.el.setAttribute('aria-label', 'Search');
+  modal.el.setAttribute('aria-label', t('Search'));
   open = modal;
   onInput();
   input.focus();

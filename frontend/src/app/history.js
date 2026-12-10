@@ -4,8 +4,9 @@ import { h, replace } from '../lib/dom.js';
 import { confirmDialog, openModal } from '../lib/modal.js';
 import { toast, toastError } from '../lib/toast.js';
 import { formatDate, timeAgo } from '../lib/util.js';
+import { t } from '../lib/i18n.js';
 
-const KIND_LABEL = { manual: 'Saved', restore: 'Restored' };
+const KIND_LABEL = { manual: t('Saved'), restore: t('Restored') };
 
 export async function openHistoryDialog({ page, canRestore, createEditor, onRestored }) {
   const list = h('div', { class: 'history-list' });
@@ -15,7 +16,7 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
   const restoreButton = h(
     'button',
     { class: 'button button-primary', type: 'button', disabled: true },
-    'Restore this version',
+    t('Restore this version'),
   );
   const note = h('div', { class: 'field-hint' });
   let versions = [];
@@ -23,7 +24,7 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
   let previewEditor = null;
 
   const modal = openModal({
-    title: 'Version history',
+    title: t('Version history'),
     className: 'history',
     content: [
       preview,
@@ -56,7 +57,7 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
             'div',
             { class: 'history-item-title' },
             formatDate(version.updated_at, true),
-            index === 0 ? h('span', { class: 'badge badge-accent' }, 'Current') : null,
+            index === 0 ? h('span', { class: 'badge badge-accent' }, t('Current')) : null,
             label ? h('span', { class: 'badge' }, label) : null,
           ),
           h(
@@ -80,7 +81,7 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
     try {
       const detail = await api.get(`/api/pages/${page.id}/versions/${version.id}`);
       if (selected?.id !== version.id) return;
-      previewTitle.textContent = detail.title || 'Untitled';
+      previewTitle.textContent = detail.title || t('Untitled');
       previewEditor?.destroy();
       replace(previewMount);
       previewEditor = createEditor({
@@ -92,8 +93,8 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
       const isCurrent = versions[0]?.id === version.id;
       restoreButton.disabled = isCurrent;
       note.textContent = isCurrent
-        ? 'This is the current version.'
-        : 'Restoring adds a new version; nothing in the history is lost.';
+        ? t('This is the current version.')
+        : t('Restoring adds a new version; nothing in the history is lost.');
     } catch (error) {
       toastError(error);
     }
@@ -102,18 +103,18 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
   restoreButton.addEventListener('click', async () => {
     if (!selected) return;
     const confirmed = await confirmDialog({
-      title: `Restore version ${selected.number}?`,
-      message: 'The page will go back to this version. The current content stays in the history.',
-      confirmLabel: 'Restore',
+      title: t('Restore version {number}?', { number: selected.number }),
+      message: t('The page will go back to this version. The current content stays in the history.'),
+      confirmLabel: t('Restore'),
     });
     if (!confirmed) return;
     try {
       await api.post(`/api/pages/${page.id}/versions/${selected.id}/restore`);
       modal.close();
-      toast(`Restored version ${selected.number}`, { type: 'success' });
+      toast(t('Restored version {number}', { number: selected.number }), { type: 'success' });
       onRestored();
     } catch (error) {
-      toastError(error, 'Could not restore this version');
+      toastError(error, t('Could not restore this version'));
     }
   });
 
@@ -130,8 +131,8 @@ export async function openHistoryDialog({ page, canRestore, createEditor, onRest
       h(
         'div',
         { class: 'empty' },
-        h('div', { class: 'empty-title' }, 'No versions yet'),
-        h('div', null, 'Versions are created automatically as the page is edited.'),
+        h('div', { class: 'empty-title' }, t('No versions yet')),
+        h('div', null, t('Versions are created automatically as the page is edited.')),
       ),
     );
     return;

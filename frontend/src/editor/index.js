@@ -18,6 +18,7 @@ import { BubbleToolbar } from './extensions/bubble-toolbar.js';
 import { Callout } from './extensions/callout.js';
 import { CodeBlock } from './extensions/code-block.js';
 import { Highlight, TextColor } from './extensions/colors.js';
+import { Comment } from './extensions/comment.js';
 import { Column, Columns } from './extensions/columns.js';
 import { Divider } from './extensions/divider.js';
 import { Embed } from './extensions/embed.js';
@@ -38,15 +39,16 @@ import { Toggle, ToggleContent, ToggleSummary } from './extensions/toggle.js';
 import { Uploads } from './extensions/uploads.js';
 import { documentToMarkdown, markdownFileName, markdownToDocument } from './markdown.js';
 import { isSafeUrl } from './urls.js';
+import { t } from '../lib/i18n.js';
 
 export { documentToMarkdown, markdownFileName };
 
 function placeholderFor({ node, editor }) {
-  if (node.type.name === 'heading') return `Heading ${node.attrs.level}`;
-  if (node.type.name === 'detailsSummary') return 'Toggle';
+  if (node.type.name === 'heading') return t('Heading {level}', { level: node.attrs.level });
+  if (node.type.name === 'detailsSummary') return t('Toggle');
   if (node.type.name === 'codeBlock') return '';
-  if (editor.isEmpty) return 'Start writing, or press “/” for blocks';
-  return 'Type “/” for blocks';
+  if (editor.isEmpty) return t('Start writing, or press “/” for blocks');
+  return t('Type “/” for blocks');
 }
 
 /** Extensions that define the document schema (shared with read-only previews). */
@@ -90,6 +92,7 @@ function schemaExtensions(context, upload = null) {
     PageMention,
     TextColor,
     Highlight,
+    Comment,
     Markdown,
   ];
 }
@@ -149,7 +152,7 @@ export function createEditor({
         spellcheck: 'true',
         role: 'textbox',
         'aria-multiline': 'true',
-        'aria-label': 'Page content',
+        'aria-label': t('Page content'),
       },
     },
     onUpdate: ({ transaction }) => {

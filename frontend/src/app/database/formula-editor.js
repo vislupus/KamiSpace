@@ -7,8 +7,9 @@ import { icon } from '../../lib/icons.js';
 import { openPopover } from '../../lib/popover.js';
 import { toast } from '../../lib/toast.js';
 import { NUMBER_FORMATS, TYPES, formulaPreview, formulaProblem } from './values.js';
+import { t } from '../../lib/i18n.js';
 
-const GROUPS = ['Dates', 'Numbers', 'Logic', 'Text'];
+const GROUPS = [t('Dates'), t('Numbers'), t('Logic'), t('Text')];
 
 /**
  * Write or change the formula of a property.
@@ -23,7 +24,7 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
     rows: 3,
     spellcheck: false,
     placeholder: 'prop("Price") * prop("Quantity")',
-    'aria-label': 'Formula',
+    'aria-label': t('Formula'),
     value: prop.expression ?? '',
   });
   const result = h('div', { class: 'db-formula-result', role: 'status' });
@@ -44,7 +45,7 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
     const expression = input.value;
     if (!expression.trim()) {
       result.className = 'db-formula-result';
-      result.textContent = 'Pick a property or a function below, or type a formula.';
+      result.textContent = t('Pick a property or a function below, or type a formula.');
       return null;
     }
     const problem = formulaProblem(expression, prop, properties);
@@ -59,12 +60,12 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
       if (preview.error) {
         // Fine in general, but not for this row (a text where a number belongs…).
         result.className = 'db-formula-result is-error';
-        result.replaceChildren(icon('warning', 14), `${sampleRow.title || 'First row'}: ${preview.error}`);
+        result.replaceChildren(icon('warning', 14), `${sampleRow.title || t('First row')}: ${preview.error}`);
       } else {
-        result.replaceChildren(icon('check', 14), `${sampleRow.title || 'First row'} = ${preview.text === '' ? '(empty)' : preview.text}`);
+        result.replaceChildren(icon('check', 14), `${sampleRow.title || t('First row')} = ${preview.text === '' ? t('(empty)') : preview.text}`);
       }
     } else {
-      result.replaceChildren(icon('check', 14), 'The formula is fine.');
+      result.replaceChildren(icon('check', 14), t('The formula is fine.'));
     }
     return null;
   }
@@ -80,7 +81,7 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
 
   const formats = h(
     'select',
-    { class: 'select', 'aria-label': 'Show numbers as' },
+    { class: 'select', 'aria-label': t('Show numbers as') },
     NUMBER_FORMATS.map(([key, label]) => h('option', { value: key, selected: key === format }, label)),
   );
   formats.addEventListener('change', () => {
@@ -97,14 +98,14 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
       ? h(
           'div',
           { class: 'db-formula-section' },
-          h('div', { class: 'menu-heading' }, 'Properties'),
+          h('div', { class: 'menu-heading' }, t('Properties')),
           h(
             'div',
             { class: 'db-formula-chips' },
             others.map((item) =>
               h(
                 'button',
-                { class: 'db-formula-chip', type: 'button', title: `Insert ${propRef(item.name)}`, onclick: () => insert(propRef(item.name)) },
+                { class: 'db-formula-chip', type: 'button', title: t('Insert {value}', { value: propRef(item.name) }), onclick: () => insert(propRef(item.name)) },
                 icon(TYPES[item.type].icon, 13),
                 item.name,
               ),
@@ -134,7 +135,7 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
     h(
       'div',
       { class: 'db-formula-foot' },
-      h('label', { class: 'db-formula-format' }, 'Numbers as', formats),
+      h('label', { class: 'db-formula-format' }, t('Numbers as'), formats),
       h(
         'button',
         {
@@ -145,7 +146,7 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
             else input.focus();
           },
         },
-        'Done',
+        t('Done'),
       ),
     ),
   );
@@ -165,7 +166,7 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
     content,
     restoreFocus: false,
     onClose: () => {
-      if (!save()) toast('The formula has a mistake, so it was not saved.');
+      if (!save()) toast(t('The formula has a mistake, so it was not saved.'));
     },
   });
   check();
@@ -177,20 +178,20 @@ export function openFormulaEditor({ anchor, prop, properties, sampleRow, onSave 
 // -- ready-made formulas ------------------------------------------------------------------
 
 const OPERATIONS = [
-  ['+', 'plus (+)', (a, b) => `${a} + ${b}`, 'number'],
-  ['-', 'minus (−)', (a, b) => `${a} - ${b}`, 'number'],
-  ['*', 'times (×)', (a, b) => `${a} * ${b}`, 'number'],
-  ['/', 'divided by (÷)', (a, b) => `round(${a} / ${b}, 2)`, 'number'],
-  ['%', 'as a percentage of', (a, b) => `percent(${a}, ${b})`, 'percent'],
+  ['+', t('plus (+)'), (a, b) => `${a} + ${b}`, 'number'],
+  ['-', t('minus (−)'), (a, b) => `${a} - ${b}`, 'number'],
+  ['*', t('times (×)'), (a, b) => `${a} * ${b}`, 'number'],
+  ['/', t('divided by (÷)'), (a, b) => `round(${a} / ${b}, 2)`, 'number'],
+  ['%', t('as a percentage of'), (a, b) => `percent(${a}, ${b})`, 'percent'],
 ];
 
 /** The calculated properties offered when a property is added. */
 export const PRESETS = [
-  { key: 'days', label: 'Number of days', icon: 'calendar-range', description: 'From a date to a date, both counted', name: 'Days' },
-  { key: 'workdays', label: 'Working days', icon: 'briefcase', description: 'Without weekends and public holidays', name: 'Working days' },
-  { key: 'daysUntil', label: 'Days left', icon: 'hourglass', description: 'From today to a date', name: 'Days left' },
-  { key: 'math', label: 'Calculation', icon: 'calculator', description: 'Add, subtract, multiply, divide two numbers', name: 'Result' },
-  { key: 'formula', label: 'Formula', icon: 'formula', description: 'Write your own', name: 'Formula' },
+  { key: 'days', label: t('Number of days'), icon: 'calendar-range', description: t('From a date to a date, both counted'), name: t('Days') },
+  { key: 'workdays', label: t('Working days'), icon: 'briefcase', description: t('Without weekends and public holidays'), name: t('Working days') },
+  { key: 'daysUntil', label: t('Days left'), icon: 'hourglass', description: t('From today to a date'), name: t('Days left') },
+  { key: 'math', label: t('Calculation'), icon: 'calculator', description: t('Add, subtract, multiply, divide two numbers'), name: t('Result') },
+  { key: 'formula', label: t('Formula'), icon: 'formula', description: t('Write your own'), name: t('Formula') },
 ];
 
 function select(label, options, value = null) {
@@ -209,7 +210,7 @@ function select(label, options, value = null) {
 export function openPresetBuilder({ preset, anchor, properties, placement = 'bottom-end', onCreate }) {
   const dates = properties.filter((prop) => prop.type === 'date');
   const numeric = properties.filter((prop) => prop.type === 'number' || prop.type === 'formula');
-  const name = h('input', { class: 'input', type: 'text', value: preset.name, maxLength: 100, 'aria-label': 'Property name' });
+  const name = h('input', { class: 'input', type: 'text', value: preset.name, maxLength: 100, 'aria-label': t('Property name') });
   const fields = [];
   let build = null;
   let missing = null;
@@ -218,38 +219,38 @@ export function openPresetBuilder({ preset, anchor, properties, placement = 'bot
   const ref = (id) => propRef(properties.find((prop) => prop.id === id)?.name ?? '');
 
   if (preset.key === 'days' || preset.key === 'workdays') {
-    if (!dates.length) missing = 'This counts the days of a date. Add a Date property first.';
+    if (!dates.length) missing = t('This counts the days of a date. Add a Date property first.');
     else {
-      const from = select('From', dates.map((prop) => [prop.id, prop.name]));
-      const to = select('To', [['', 'The end of the same date'], ...dates.map((prop) => [prop.id, prop.name])]);
-      field('From', from);
-      field('To', to);
+      const from = select(t('From'), dates.map((prop) => [prop.id, prop.name]));
+      const to = select(t('To'), [['', t('The end of the same date')], ...dates.map((prop) => [prop.id, prop.name])]);
+      field(t('From'), from);
+      field(t('To'), to);
       build = () => ({
         expression: to.value && to.value !== from.value ? `${preset.key}(${ref(from.value)}, ${ref(to.value)})` : `${preset.key}(${ref(from.value)})`,
         format: 'number',
       });
     }
   } else if (preset.key === 'daysUntil') {
-    if (!dates.length) missing = 'This counts the days to a date. Add a Date property first.';
+    if (!dates.length) missing = t('This counts the days to a date. Add a Date property first.');
     else {
-      const target = select('Date', dates.map((prop) => [prop.id, prop.name]));
-      field('Date', target);
+      const target = select(t('Date'), dates.map((prop) => [prop.id, prop.name]));
+      field(t('Date'), target);
       build = () => ({ expression: `daysUntil(${ref(target.value)})`, format: 'number' });
     }
   } else if (preset.key === 'math') {
-    if (!numeric.length) missing = 'This calculates with numbers. Add a Number property first.';
+    if (!numeric.length) missing = t('This calculates with numbers. Add a Number property first.');
     else {
-      const first = select('First value', numeric.map((prop) => [prop.id, prop.name]));
-      const operation = select('Operation', OPERATIONS.map(([key, label]) => [key, label]), numeric.length > 1 ? '*' : '+');
-      const second = select('Second value', [...numeric.map((prop) => [prop.id, prop.name]), ['', 'A number…']], numeric[1]?.id ?? '');
-      const fixed = h('input', { class: 'input', type: 'text', inputMode: 'decimal', value: '1', 'aria-label': 'Number', hidden: second.value !== '' });
+      const first = select(t('First value'), numeric.map((prop) => [prop.id, prop.name]));
+      const operation = select(t('Operation'), OPERATIONS.map(([key, label]) => [key, label]), numeric.length > 1 ? '*' : '+');
+      const second = select(t('Second value'), [...numeric.map((prop) => [prop.id, prop.name]), ['', t('A number…')]], numeric[1]?.id ?? '');
+      const fixed = h('input', { class: 'input', type: 'text', inputMode: 'decimal', value: '1', 'aria-label': t('Number'), hidden: second.value !== '' });
       second.addEventListener('change', () => {
         fixed.hidden = second.value !== '';
         if (!fixed.hidden) fixed.focus();
       });
-      field('First value', first);
-      field('Operation', operation);
-      field('Second value', second);
+      field(t('First value'), first);
+      field(t('Operation'), operation);
+      field(t('Second value'), second);
       fields.push(fixed);
       build = () => {
         const constant = Number(fixed.value.trim().replace(',', '.'));
@@ -260,7 +261,7 @@ export function openPresetBuilder({ preset, anchor, properties, placement = 'bot
     }
   }
 
-  const add = h('button', { class: 'button button-primary button-small', type: 'button', disabled: Boolean(missing) }, 'Add');
+  const add = h('button', { class: 'button button-primary button-small', type: 'button', disabled: Boolean(missing) }, t('Add'));
   const submit = () => {
     const built = build?.();
     if (!built) return;
@@ -284,7 +285,7 @@ export function openPresetBuilder({ preset, anchor, properties, placement = 'bot
       'div',
       { class: 'db-preset' },
       h('div', { class: 'db-formula-title' }, icon(preset.icon, 15), h('span', null, preset.label)),
-      missing ? h('div', { class: 'db-preset-missing' }, missing) : [h('label', { class: 'db-preset-field' }, h('span', null, 'Name'), name), fields],
+      missing ? h('div', { class: 'db-preset-missing' }, missing) : [h('label', { class: 'db-preset-field' }, h('span', null, t('Name')), name), fields],
       h('div', { class: 'db-formula-foot' }, h('span'), add),
     ),
   });

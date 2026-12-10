@@ -1,17 +1,18 @@
 // Text colour and background highlight. Colours are names, not values: the
 // stylesheet decides what "red" looks like in the light and the dark theme.
 import { Mark, markInputRule, mergeAttributes } from '@tiptap/core';
+import { t } from '../../lib/i18n.js';
 
 export const COLORS = [
-  { id: 'gray', label: 'Gray' },
-  { id: 'brown', label: 'Brown' },
-  { id: 'orange', label: 'Orange' },
-  { id: 'yellow', label: 'Yellow' },
-  { id: 'green', label: 'Green' },
-  { id: 'blue', label: 'Blue' },
-  { id: 'purple', label: 'Purple' },
-  { id: 'pink', label: 'Pink' },
-  { id: 'red', label: 'Red' },
+  { id: 'gray', label: t('Gray') },
+  { id: 'brown', label: t('Brown') },
+  { id: 'orange', label: t('Orange') },
+  { id: 'yellow', label: t('Yellow') },
+  { id: 'green', label: t('Green') },
+  { id: 'blue', label: t('Blue') },
+  { id: 'purple', label: t('Purple') },
+  { id: 'pink', label: t('Pink') },
+  { id: 'red', label: t('Red') },
 ];
 const IDS = new Set(COLORS.map((color) => color.id));
 

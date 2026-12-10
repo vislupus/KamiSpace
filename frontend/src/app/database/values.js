@@ -1,36 +1,58 @@
 // Property types of a database: how a value is shown, edited, compared,
 // filtered and summed up. Shared by the table, the board and the property
 // list at the top of a row's page.
+import { api } from '../../lib/api.js';
 import { addDays, formatDateTime, now, parseTime } from '../../lib/bgcalendar.js';
 import { createMonthPicker, dateInput, timeInput } from '../../lib/datepicker.js';
-import { h } from '../../lib/dom.js';
+import { h, replace } from '../../lib/dom.js';
+import { decimalMark, formatNumber, parseNumber } from '../../lib/format.js';
 import { FormulaError, dateValue, evaluate, isDate, sameName, toText } from '../../lib/formula.js';
+import { t } from '../../lib/i18n.js';
 import { icon } from '../../lib/icons.js';
-import { openMenu } from '../../lib/menu.js';
 import { openPopover } from '../../lib/popover.js';
 import { initials } from '../../lib/util.js';
+import { navigate, pagePath } from '../router.js';
 import { store, userName } from '../store.js';
 
 export const TYPES = {
-  title: { label: 'Title', icon: 'text' },
-  text: { label: 'Text', icon: 'align-left' },
-  number: { label: 'Number', icon: 'hash' },
-  select: { label: 'Select', icon: 'select' },
-  multi_select: { label: 'Multi-select', icon: 'list' },
-  status: { label: 'Status', icon: 'status' },
-  date: { label: 'Date', icon: 'calendar' },
-  person: { label: 'Person', icon: 'users' },
-  checkbox: { label: 'Checkbox', icon: 'checkbox' },
+  title: { label: t('Title'), icon: 'text' },
+  text: { label: t('Text'), icon: 'align-left' },
+  number: { label: t('Number'), icon: 'hash' },
+  select: { label: t('Select'), icon: 'select' },
+  multi_select: { label: t('Multi-select'), icon: 'list' },
+  status: { label: t('Status'), icon: 'status' },
+  date: { label: t('Date'), icon: 'calendar' },
+  person: { label: t('Person'), icon: 'users' },
+  checkbox: { label: t('Checkbox'), icon: 'checkbox' },
   url: { label: 'URL', icon: 'link' },
-  formula: { label: 'Formula', icon: 'formula' },
+  formula: { label: t('Formula'), icon: 'formula' },
+  relation: { label: t('Relation'), icon: 'relation' },
+  rollup: { label: t('Rollup'), icon: 'rollup' },
 };
+/** Types whose values are worked out from other values and never typed in. */
+export const COMPUTED_TYPES = new Set(['formula', 'rollup']);
+/** Types set up in a way of their own: a formula is written, a relation needs its database. */
+const SPECIAL_TYPES = new Set(['title', 'formula', 'relation', 'rollup']);
 /** Types offered when adding a property (a database has exactly one title). */
-export const ADDABLE_TYPES = Object.keys(TYPES).filter((type) => type !== 'title' && type !== 'formula');
+export const ADDABLE_TYPES = Object.keys(TYPES).filter((type) => !SPECIAL_TYPES.has(type));
+/** What a rollup can tell about the related rows. */
+export const ROLLUPS = [
+  ['show', t('Show the values')],
+  ['count', t('Count the pages')],
+  ['values', t('Count values')],
+  ['unique', t('Count unique values')],
+  ['sum', t('Sum')],
+  ['average', t('Average')],
+  ['min', t('Min')],
+  ['max', t('Max')],
+  ['checked', t('Checked')],
+  ['percent_checked', t('Percent checked')],
+];
 export const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 export const NUMBER_FORMATS = [
-  ['number', 'Number'],
-  ['percent', 'Percent'],
-  ['bar', 'Progress bar'],
+  ['number', t('Number')],
+  ['percent', t('Percent')],
+  ['bar', t('Progress bar')],
 ];
 const OPTION_TYPES = new Set(['select', 'multi_select', 'status']);
 
@@ -61,26 +83,111 @@ export function isEmpty(value) {
     value === undefined ||
     value === '' ||
     (Array.isArray(value) && !value.length) ||
-    value instanceof FormulaFailure
+    value instanceof FormulaFailure ||
+    (value instanceof RollupList && !value.values.length)
   );
 }
 
 /** "23.11.2026", or "23.11.2026 14:30" for a date with a time. */
 export const formatDate = formatDateTime;
 
-function formatNumber(value) {
-  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 6 });
-}
 
 // -- formulas ---------------------------------------------------------------------
 
 /** Property → all properties of its database: a formula reads the others by name. */
 const schemas = new WeakMap();
 
-/** Tell the formulas of a database which properties it has. Cheap; call it whenever they change. */
-export function bindSchema(properties) {
-  for (const prop of properties) schemas.set(prop, properties);
+/** Property → what the relations of its database point at (see `related` of a database). */
+const links = new WeakMap();
+
+/**
+ * Tell the formulas of a database which properties it has, and its relations
+ * and rollups what is on the other side (`related`: database id → its name,
+ * properties and the linked rows). Cheap; call it whenever they change.
+ */
+export function bindSchema(properties, related) {
+  for (const prop of properties) {
+    schemas.set(prop, properties);
+    if (related !== undefined) links.set(prop, related);
+  }
+  // A rollup may read a formula of the other database.
+  for (const entry of Object.values(related ?? {})) {
+    for (const prop of entry.properties ?? []) schemas.set(prop, entry.properties);
+  }
   return properties;
+}
+
+// -- relations and rollups --------------------------------------------------------
+
+/** The database a relation points at, as far as it is known here, or null. */
+export function relatedDatabase(prop) {
+  return links.get(prop)?.[prop.database_id] ?? null;
+}
+
+/** The rows a relation of `row` links to (those the person may see). */
+function relatedRows(row, relation) {
+  const target = relatedDatabase(relation);
+  if (!target) return [];
+  const rows = [];
+  for (const id of row.props?.[relation.id] ?? []) {
+    const found = target.rows?.[id];
+    if (!found) continue;
+    found.id = id;
+    rows.push(found);
+  }
+  return rows;
+}
+
+/** Several values of a property of another database, shown side by side. */
+export class RollupList {
+  constructor(prop, values) {
+    this.prop = prop;
+    this.values = values;
+  }
+}
+
+function rollupValue(row, prop) {
+  const properties = schemas.get(prop) ?? [];
+  const relation = properties.find((item) => item.id === prop.relation && item.type === 'relation');
+  const target = relation ? relatedDatabase(relation) : null;
+  if (!target) return null;
+  const rows = relatedRows(row, relation);
+  const aggregate = prop.aggregate ?? 'show';
+  if (aggregate === 'count') return rows.length;
+  const of =
+    target.properties.find((item) => item.id === prop.target) ?? target.properties.find((item) => item.type === 'title');
+  // What the other side links to is not known here: no rollup of a rollup.
+  if (!of || of.type === 'rollup' || of.type === 'relation') return null;
+  if (aggregate === 'checked' || aggregate === 'percent_checked') {
+    const checked = rows.filter((item) => valueOf(item, of) === true).length;
+    if (aggregate === 'checked') return checked;
+    return rows.length ? Math.round((checked / rows.length) * 100) : null;
+  }
+  const values = rows.map((item) => valueOf(item, of)).filter((value) => !isEmpty(value));
+  if (aggregate === 'show') return new RollupList(of, values);
+  if (aggregate === 'values') return values.length;
+  if (aggregate === 'unique') return new Set(values.map((value) => JSON.stringify(value))).size;
+  if ((aggregate === 'min' || aggregate === 'max') && values.length && values.every((value) => value?.start)) {
+    // The earliest or the latest date.
+    const sorted = [...values].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    return new RollupList(of, [aggregate === 'min' ? sorted[0] : sorted.at(-1)]);
+  }
+  const numbers = values.filter((value) => typeof value === 'number' && Number.isFinite(value));
+  if (!numbers.length) return null;
+  const sum = numbers.reduce((total, value) => total + value, 0);
+  if (aggregate === 'sum') return Math.round(sum * 1e6) / 1e6;
+  if (aggregate === 'average') return Math.round((sum / numbers.length) * 100) / 100;
+  return aggregate === 'min' ? Math.min(...numbers) : Math.max(...numbers);
+}
+
+function relationChip(id, row, { link = false } = {}) {
+  const content = [
+    h('span', { class: 'db-relation-icon', 'aria-hidden': 'true' }, row.icon || icon('file-text', 13)),
+    h('span', { class: 'db-relation-title' }, row.title || t('Untitled')),
+  ];
+  return link
+    ? h('a', { class: 'db-relation', href: pagePath(id), dataset: { link: '' } }, content)
+    : h('span', { class: 'db-relation' }, content);
 }
 
 /** A stored value the way a formula sees it. */
@@ -98,6 +205,12 @@ function formulaInput(row, prop) {
       return (value ?? []).map((id) => userName(id)).filter(Boolean);
     case 'date':
       return value?.start ? dateValue(value.start, value.end) : null;
+    case 'relation':
+      return relatedRows(row, prop).map((item) => item.title || t('Untitled'));
+    case 'rollup': {
+      const rolled = rollupValue(row, prop);
+      return rolled instanceof RollupList ? rolled.values.map((item) => textOf(rolled.prop, item)) : rolled;
+    }
     default:
       return value === '' ? null : value;
   }
@@ -121,9 +234,9 @@ function formulaValue(row, prop, trail = []) {
       today,
       prop(name) {
         const target = properties.find((item) => sameName(item.name, name));
-        if (!target) throw new FormulaError(`There is no property “${name}”`);
+        if (!target) throw new FormulaError(t('There is no property “{name}”', { name }));
         if (target.type !== 'formula') return formulaInput(row, target);
-        if (target === prop || trail.includes(target.id)) throw new FormulaError('The formula refers to itself');
+        if (target === prop || trail.includes(target.id)) throw new FormulaError(t('The formula refers to itself'));
         const inner = formulaValue(row, target, [...trail, prop.id]);
         if (inner instanceof FormulaFailure) throw new FormulaError(`${target.name}: ${inner.message}`);
         return inner;
@@ -140,6 +253,7 @@ function formulaValue(row, prop, trail = []) {
 /** The value of a property for a row (the title lives on the row itself). */
 export function valueOf(row, prop) {
   if (prop.type === 'formula') return formulaValue(row, prop);
+  if (prop.type === 'rollup') return rollupValue(row, prop);
   return prop.type === 'title' ? row.title : (row.props?.[prop.id] ?? null);
 }
 
@@ -166,7 +280,7 @@ export function formulaPreview(expression, prop, properties, row) {
 
 function renderFormula(prop, value) {
   if (value instanceof FormulaFailure) {
-    return h('span', { class: 'db-formula-error', title: value.message }, icon('warning', 13), 'Error');
+    return h('span', { class: 'db-formula-error', title: value.message }, icon('warning', 13), t('Error'));
   }
   if (isEmpty(value)) return null;
   if (typeof value === 'number') return renderValue({ ...prop, type: 'number' }, value);
@@ -191,7 +305,7 @@ export function optionPill(option, { status = false, onRemove = null } = {}) {
           {
             class: 'db-pill-remove',
             type: 'button',
-            'aria-label': `Remove ${option.name}`,
+            'aria-label': t('Remove {name}', { name: option.name }),
             onmousedown: (event) => event.preventDefault(),
             onclick: (event) => {
               event.stopPropagation();
@@ -205,7 +319,7 @@ export function optionPill(option, { status = false, onRemove = null } = {}) {
 }
 
 export function personChip(userId) {
-  const name = userName(userId) ?? 'Former member';
+  const name = userName(userId) ?? t('Former member');
   return h(
     'span',
     { class: 'db-person' },
@@ -214,9 +328,23 @@ export function personChip(userId) {
   );
 }
 
-/** DOM for a value, or null when there is nothing to show. */
-export function renderValue(prop, value) {
+function renderRollup(prop, value, options) {
+  if (isEmpty(value)) return null;
+  if (value instanceof RollupList) {
+    const items = value.values.map((item) => renderValue(value.prop, item, options)).filter(Boolean);
+    return items.length ? h('span', { class: 'db-pills db-rollup' }, items) : null;
+  }
+  const format = prop.aggregate === 'percent_checked' ? 'percent' : 'number';
+  return renderValue({ ...prop, type: 'number', format }, value);
+}
+
+/**
+ * DOM for a value, or null when there is nothing to show.
+ * `links`: related pages are links (where a click does not edit the value).
+ */
+export function renderValue(prop, value, options = {}) {
   if (prop.type === 'formula') return renderFormula(prop, value);
+  if (prop.type === 'rollup') return renderRollup(prop, value, options);
   if (isEmpty(value) && prop.type !== 'checkbox') return null;
   switch (prop.type) {
     case 'title':
@@ -252,6 +380,11 @@ export function renderValue(prop, value) {
       );
     case 'person':
       return h('span', { class: 'db-pills' }, value.map((id) => personChip(id)));
+    case 'relation': {
+      const rows = relatedDatabase(prop)?.rows ?? {};
+      const chips = value.filter((id) => rows[id]).map((id) => relationChip(id, rows[id], options));
+      return chips.length ? h('span', { class: 'db-pills' }, chips) : null;
+    }
     case 'checkbox':
       return h('input', {
         type: 'checkbox',
@@ -287,7 +420,8 @@ function editInline(prop, value, anchor, onChange, onTab = null) {
     type: multiline ? null : 'text',
     inputMode: prop.type === 'number' ? 'decimal' : null,
     rows: multiline ? 1 : null,
-    value: value ?? '',
+    // A number is typed the way it is shown: with the person's decimal sign.
+    value: prop.type === 'number' && value !== null && value !== undefined ? String(value).replace('.', decimalMark()) : (value ?? ''),
     placeholder: prop.type === 'url' ? 'https://…' : '',
     'aria-label': prop.name,
     spellcheck: prop.type === 'text',
@@ -310,8 +444,8 @@ function editInline(prop, value, anchor, onChange, onTab = null) {
       if (cancelled) return;
       let next = input.value.trim();
       if (prop.type === 'number') {
-        const parsed = Number(next.replace(',', '.').replace(/%$/, ''));
-        next = next === '' || Number.isNaN(parsed) ? null : parsed;
+        const parsed = parseNumber(next.replace(/%$/, ''));
+        next = next === '' || parsed === null ? null : parsed;
       } else if (prop.type === 'url' && next && !/^[a-z][a-z0-9+.-]*:|^\//i.test(next)) {
         next = `https://${next}`;
       }
@@ -343,9 +477,9 @@ function editInline(prop, value, anchor, onChange, onTab = null) {
 
 /** The stages of a status, in the order they are shown. */
 export const STATUS_GROUPS = [
-  ['todo', 'To-do'],
-  ['in_progress', 'In progress'],
-  ['complete', 'Complete'],
+  ['todo', t('To-do')],
+  ['in_progress', t('In progress')],
+  ['complete', t('Complete')],
 ];
 
 /**
@@ -355,7 +489,7 @@ export const STATUS_GROUPS = [
  */
 export function openOptionEditor(option, anchor, { status = false, onChange, onDelete, placement = 'right-start' }) {
   let current = { ...option };
-  const name = h('input', { class: 'input', type: 'text', value: current.name, 'aria-label': 'Option name', maxLength: 100 });
+  const name = h('input', { class: 'input', type: 'text', value: current.name, 'aria-label': t('Option name'), maxLength: 100 });
   const commitName = () => {
     const next = name.value.trim();
     if (next && next !== current.name) {
@@ -374,7 +508,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
     list.replaceChildren(
       ...(status
         ? [
-            h('div', { class: 'menu-heading' }, 'Stage'),
+            h('div', { class: 'menu-heading' }, t('Stage')),
             ...STATUS_GROUPS.map(([group, label]) =>
               h(
                 'div',
@@ -394,7 +528,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
             ),
           ]
         : []),
-      h('div', { class: 'menu-heading' }, 'Colors'),
+      h('div', { class: 'menu-heading' }, t('Colors')),
       ...COLORS.map((color) =>
         h(
           'div',
@@ -409,7 +543,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
             },
           },
           h('span', { class: 'db-swatch', dataset: { color } }),
-          h('span', { class: 'menu-label' }, color[0].toUpperCase() + color.slice(1)),
+          h('span', { class: 'menu-label' }, t(color[0].toUpperCase() + color.slice(1))),
           current.color === color ? icon('check', 15) : null,
         ),
       ),
@@ -428,7 +562,7 @@ export function openOptionEditor(option, anchor, { status = false, onChange, onD
       },
     },
     icon('trash-2', 16),
-    h('span', { class: 'menu-label' }, 'Delete'),
+    h('span', { class: 'menu-label' }, t('Delete')),
   );
   const popover = openPopover({
     anchor,
@@ -511,7 +645,7 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
   };
 
   const addOption = (group = null) => {
-    const input = h('input', { class: 'input', type: 'text', placeholder: 'Type a name and press Enter', 'aria-label': 'New option', maxLength: 100 });
+    const input = h('input', { class: 'input', type: 'text', placeholder: t('Type a name and press Enter'), 'aria-label': t('New option'), maxLength: 100 });
     let done = false;
     const finish = () => {
       // Enter redraws the list, which blurs the field: only the first call counts.
@@ -546,8 +680,8 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
       {
         class: 'icon-button',
         type: 'button',
-        title: 'Add an option',
-        'aria-label': group ? `Add an option to ${title}` : 'Add an option',
+        title: t('Add an option'),
+        'aria-label': group ? t('Add an option to {title}', { title }) : t('Add an option'),
         onclick: () => {
           const input = addOption(group);
           holder.replaceChildren(input);
@@ -563,7 +697,7 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
   function draw() {
     if (current.type === 'number') {
       body.replaceChildren(
-        h('div', { class: 'menu-heading' }, 'Show as'),
+        h('div', { class: 'menu-heading' }, t('Show as')),
         ...NUMBER_FORMATS.map(([format, label]) =>
           h(
             'div',
@@ -588,8 +722,68 @@ export function openPropertyEditor(prop, anchor, { onProperty, placement = 'righ
         ? STATUS_GROUPS.flatMap(([group, label]) =>
             section(label, current.options.filter((option) => (option.group ?? 'todo') === group), group),
           )
-        : section('Options', current.options)),
-      ...(current.options.length ? [] : [h('div', { class: 'db-option-hint' }, 'No options yet. Add one with +.')]),
+        : section(t('Options'), current.options)),
+      ...(current.options.length ? [] : [h('div', { class: 'db-option-hint' }, t('No options yet. Add one with +.'))]),
+    );
+  }
+  draw();
+  return openPopover({ anchor, placement, offset: 4, className: 'menu-popover', content: body, restoreFocus: false });
+}
+
+/**
+ * What a rollup shows: through which relation, which property of the other
+ * database, and what is done with its values. `properties()` gives the
+ * properties of this database as they are now.
+ */
+export function openRollupEditor(prop, anchor, { properties, onProperty, placement = 'right-start' }) {
+  let current = { ...prop };
+  const body = h('div', { class: 'db-rollup-edit' });
+  const save = (changes) => {
+    current = { ...current, ...changes };
+    onProperty({ ...current });
+    draw();
+  };
+  const field = (label, name, options, value, onChange) => {
+    const select = h(
+      'select',
+      { class: 'select', 'aria-label': label, dataset: { rollup: name }, disabled: !options.length },
+      options.map(([key, text]) => h('option', { value: key, selected: key === value }, text)),
+    );
+    select.addEventListener('change', () => onChange(select.value));
+    return h('label', { class: 'db-rollup-field' }, h('span', null, label), select);
+  };
+  function draw() {
+    const relations = properties().filter((item) => item.type === 'relation');
+    const relation = relations.find((item) => item.id === current.relation) ?? null;
+    const target = relation ? relatedDatabase(relation) : null;
+    const readable = (target?.properties ?? []).filter((item) => item.type !== 'rollup' && item.type !== 'relation');
+    replace(
+      body,
+      h('div', { class: 'menu-heading' }, t('Rollup')),
+      field(
+        t('Relation'),
+        'relation',
+        relations.map((item) => [item.id, item.name]),
+        current.relation,
+        (id) => save({ relation: id, target: 'title' }),
+      ),
+      field(
+        t('Property'),
+        'target',
+        readable.map((item) => [item.id, item.name]),
+        current.target ?? 'title',
+        (id) => save({ target: id }),
+      ),
+      field(
+        t('Calculate'),
+        'aggregate',
+        ROLLUPS,
+        current.aggregate ?? 'show',
+        (aggregate) => save({ aggregate }),
+      ),
+      relation && !target
+        ? h('div', { class: 'db-option-hint' }, t('The database of this relation is not available to you.'))
+        : null,
     );
   }
   draw();
@@ -604,8 +798,8 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
   const search = h('input', {
     class: 'db-option-search',
     type: 'text',
-    placeholder: 'Search for an option…',
-    'aria-label': 'Search or create an option',
+    placeholder: t('Search for an option…'),
+    'aria-label': t('Search or create an option'),
     autocomplete: 'off',
   });
   const chosenBox = h('div', { class: 'db-option-chosen' });
@@ -686,7 +880,7 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
         {
           class: 'db-option-more',
           type: 'button',
-          'aria-label': `Edit ${option.name}`,
+          'aria-label': t('Edit {name}', { name: option.name }),
           onclick: (event) => {
             event.stopPropagation();
             editOption(option, more);
@@ -722,13 +916,13 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
             role: 'option',
             onclick: create,
           },
-          'Create ',
+          t('Create '),
           optionPill({ name: search.value.trim(), color: nextColor(options) }, { status }),
         ),
       );
     }
     list.replaceChildren(
-      ...(status ? [] : [h('div', { class: 'db-option-hint' }, options.length ? 'Select an option or create one' : 'Type a name to create an option')]),
+      ...(status ? [] : [h('div', { class: 'db-option-hint' }, options.length ? t('Select an option or create one') : t('Type a name to create an option'))]),
       ...rows,
       h('div', { class: 'menu-separator' }),
       h(
@@ -747,7 +941,7 @@ function editOptions(prop, value, anchor, { onChange, onProperty }) {
             }),
         },
         icon('sliders', 15),
-        h('span', { class: 'menu-label' }, 'Edit property'),
+        h('span', { class: 'menu-label' }, t('Edit property')),
       ),
     );
   }
@@ -818,10 +1012,10 @@ function editDate(prop, value, anchor, onChange) {
     }
   };
 
-  const startDate = dateInput({ value: day(current?.start), label: 'Start date', onChange: apply, onFocus: () => (active = 'start') });
-  const endDate = dateInput({ value: day(current?.end), label: 'End date', onChange: apply, onFocus: () => (active = 'end') });
-  const startTime = timeInput({ value: clock(current?.start), label: 'Start time', onChange: apply });
-  const endTime = timeInput({ value: clock(current?.end), label: 'End time', onChange: apply });
+  const startDate = dateInput({ value: day(current?.start), label: t('Start date'), onChange: apply, onFocus: () => (active = 'start') });
+  const endDate = dateInput({ value: day(current?.end), label: t('End date'), onChange: apply, onFocus: () => (active = 'end') });
+  const startTime = timeInput({ value: clock(current?.start), label: t('Start time'), onChange: apply });
+  const endTime = timeInput({ value: clock(current?.end), label: t('End time'), onChange: apply });
   const endRow = h('div', { class: 'db-date-fields' }, endDate.el, endTime.el);
   const picker = createMonthPicker({
     selected: current ? [day(current.start), day(current.end) ?? day(current.start)] : null,
@@ -879,8 +1073,8 @@ function editDate(prop, value, anchor, onChange) {
       h('div', { class: 'db-date-fields' }, startDate.el, startTime.el),
       endRow,
       picker.el,
-      h('label', { class: 'checkbox' }, hasEnd, 'End date'),
-      h('label', { class: 'checkbox' }, hasTime, 'Include time'),
+      h('label', { class: 'checkbox' }, hasEnd, t('End date')),
+      h('label', { class: 'checkbox' }, hasTime, t('Include time')),
       h(
         'div',
         { class: 'due-shortcuts' },
@@ -896,7 +1090,7 @@ function editDate(prop, value, anchor, onChange) {
               popover.close();
             },
           },
-          'Clear',
+          t('Clear'),
         ),
       ),
     ),
@@ -909,7 +1103,7 @@ function editPeople(prop, value, anchor, onChange) {
   const list = h('div', { class: 'db-option-list' });
   const render = () => {
     list.replaceChildren(
-      h('div', { class: 'db-option-hint' }, 'Select one or more people'),
+      h('div', { class: 'db-option-hint' }, t('Select one or more people')),
       ...[...store.users].map(([id]) =>
         h(
           'div',
@@ -940,6 +1134,115 @@ function editPeople(prop, value, anchor, onChange) {
   });
 }
 
+/** Choose the rows of the other database a relation links to. */
+function editRelation(prop, value, anchor, onChange) {
+  let chosen = [...(value ?? [])];
+  const related = links.get(prop) ?? {};
+  let rows = null;
+  let failed = false;
+  const search = h('input', {
+    class: 'db-option-search',
+    type: 'text',
+    placeholder: t('Search for a page…'),
+    'aria-label': t('Search for a page to link'),
+    autocomplete: 'off',
+  });
+  const list = h('div', { class: 'db-option-list', role: 'listbox' });
+  const toggle = (row) => {
+    chosen = chosen.includes(row.id) ? chosen.filter((id) => id !== row.id) : [...chosen, row.id];
+    // Known here from now on, so the cell can show it at once.
+    if (related[prop.database_id]) {
+      related[prop.database_id].rows[row.id] = { title: row.title, icon: row.icon, props: row.props };
+    }
+    onChange(chosen.length ? chosen : null);
+    render();
+    search.focus();
+  };
+  function render() {
+    if (failed) {
+      replace(list, h('div', { class: 'db-option-hint' }, t('The database of this relation is not available to you.')));
+      return;
+    }
+    if (!rows) {
+      replace(list, h('div', { class: 'db-option-hint' }, t('Loading…')));
+      return;
+    }
+    const query = search.value.trim().toLowerCase();
+    const matching = rows.filter((row) => !query || (row.title || '').toLowerCase().includes(query));
+    // What is linked already comes first.
+    const ordered = [
+      ...matching.filter((row) => chosen.includes(row.id)),
+      ...matching.filter((row) => !chosen.includes(row.id)),
+    ].slice(0, 200);
+    replace(
+      list,
+      h(
+        'div',
+        { class: 'db-option-hint' },
+        t('Link pages of “{name}”', { name: related[prop.database_id]?.title || t('Untitled') }),
+      ),
+      ordered.map((row) =>
+        h(
+          'div',
+          {
+            class: 'db-option',
+            role: 'option',
+            'aria-selected': chosen.includes(row.id) ? 'true' : 'false',
+            dataset: { row: row.id },
+            onclick: () => toggle(row),
+          },
+          relationChip(row.id, row),
+          chosen.includes(row.id) ? icon('check', 14) : null,
+          h(
+            'button',
+            {
+              class: 'db-option-more',
+              type: 'button',
+              title: t('Open'),
+              'aria-label': t('Open {name}', { name: row.title || t('Untitled') }),
+              onclick: (event) => {
+                event.stopPropagation();
+                popover.close();
+                navigate(pagePath(row.id));
+              },
+            },
+            icon('external', 13),
+          ),
+        ),
+      ),
+      ordered.length ? null : h('div', { class: 'db-option-hint' }, t('No pages found')),
+    );
+  }
+  search.addEventListener('input', render);
+  const popover = openPopover({
+    anchor,
+    placement: 'bottom-start',
+    offset: 2,
+    className: 'db-option-popover',
+    content: h('div', { class: 'db-option-editor' }, h('div', { class: 'db-option-chosen' }, search), list),
+    restoreFocus: false,
+  });
+  render();
+  search.focus();
+  if (!prop.database_id) {
+    failed = true;
+    render();
+    return;
+  }
+  api.get(`/api/databases/${prop.database_id}`).then(
+    (data) => {
+      related[prop.database_id] ??= { title: data.title, icon: data.icon, properties: data.properties, rows: {} };
+      rows = data.rows;
+      render();
+      popover.reposition();
+    },
+    () => {
+      failed = true;
+      render();
+    },
+  );
+}
+
 /**
  * Open the editor that fits the property.
  * onChange(value) stores the value; onProperty(prop) stores a changed
@@ -948,7 +1251,11 @@ function editPeople(prop, value, anchor, onChange) {
 export function editValue(prop, value, anchor, { onChange, onProperty, onTab = null }) {
   switch (prop.type) {
     case 'formula':
+    case 'rollup':
       // Calculated: there is nothing to type into the cell.
+      break;
+    case 'relation':
+      editRelation(prop, value, anchor, onChange);
       break;
     case 'checkbox':
       onChange(value === true ? null : true);
@@ -978,6 +1285,10 @@ function sortKey(prop, value) {
       if (typeof value === 'number') return value;
       if (typeof value === 'boolean') return value ? 1 : 0;
       return isDate(value) ? value.start : toText(value).toLowerCase();
+    case 'rollup':
+      return typeof value === 'number' ? value : textOf(prop, value).toLowerCase();
+    case 'relation':
+      return textOf(prop, value).toLowerCase() || null;
     case 'number':
       return Number(value);
     case 'select':
@@ -1016,6 +1327,14 @@ export function textOf(prop, value) {
   switch (prop.type) {
     case 'formula':
       return toText(value);
+    case 'rollup':
+      return value instanceof RollupList
+        ? value.values.map((item) => textOf(value.prop, item)).join(', ')
+        : String(value);
+    case 'relation': {
+      const rows = relatedDatabase(prop)?.rows ?? {};
+      return value.filter((id) => rows[id]).map((id) => rows[id].title || '').join(', ');
+    }
     case 'select':
     case 'status':
       return prop.options?.find((option) => option.id === value)?.name ?? '';
@@ -1036,19 +1355,20 @@ export function textOf(prop, value) {
 export function filterOps(prop) {
   switch (prop.type) {
     case 'formula':
+    case 'rollup':
       return [
         ['is', '=', true],
         ['is_not', '≠', true],
         ['gt', '>', true],
         ['lt', '<', true],
-        ['contains', 'Contains', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['contains', t('Contains'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     case 'checkbox':
       return [
-        ['checked', 'Is checked', false],
-        ['unchecked', 'Is not checked', false],
+        ['checked', t('Is checked'), false],
+        ['unchecked', t('Is not checked'), false],
       ];
     case 'number':
       return [
@@ -1056,34 +1376,34 @@ export function filterOps(prop) {
         ['is_not', '≠', true],
         ['gt', '>', true],
         ['lt', '<', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     case 'date':
       return [
-        ['is', 'Is', true],
-        ['before', 'Is before', true],
-        ['after', 'Is after', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['is', t('Is'), true],
+        ['before', t('Is before'), true],
+        ['after', t('Is after'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     case 'select':
     case 'status':
     case 'multi_select':
     case 'person':
       return [
-        ['is', prop.type === 'multi_select' || prop.type === 'person' ? 'Contains' : 'Is', true],
-        ['is_not', prop.type === 'multi_select' || prop.type === 'person' ? 'Does not contain' : 'Is not', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['is', prop.type === 'multi_select' || prop.type === 'person' ? t('Contains') : t('Is'), true],
+        ['is_not', prop.type === 'multi_select' || prop.type === 'person' ? t('Does not contain') : t('Is not'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
     default:
       return [
-        ['contains', 'Contains', true],
-        ['not_contains', 'Does not contain', true],
-        ['is', 'Is', true],
-        ['empty', 'Is empty', false],
-        ['not_empty', 'Is not empty', false],
+        ['contains', t('Contains'), true],
+        ['not_contains', t('Does not contain'), true],
+        ['is', t('Is'), true],
+        ['empty', t('Is empty'), false],
+        ['not_empty', t('Is not empty'), false],
       ];
   }
 }
@@ -1106,16 +1426,17 @@ export function matchesFilter(row, prop, rule) {
   if (isEmpty(wanted)) return true;
   const list = Array.isArray(value) ? value.map(String) : isEmpty(value) ? [] : [String(value)];
   switch (prop.type) {
-    case 'formula': {
+    case 'formula':
+    case 'rollup': {
       if (isEmpty(value)) return rule.op === 'is_not';
-      const target = Number(String(wanted).replace(',', '.'));
+      const target = typeof wanted === 'number' ? wanted : (parseNumber(wanted) ?? NaN);
       if (typeof value === 'number' && Number.isFinite(target)) {
         if (rule.op === 'gt') return value > target;
         if (rule.op === 'lt') return value < target;
         if (rule.op === 'is') return value === target;
         if (rule.op === 'is_not') return value !== target;
       }
-      const text = toText(value).toLowerCase();
+      const text = (prop.type === 'rollup' ? textOf(prop, value) : toText(value)).toLowerCase();
       const needle = String(wanted).toLowerCase();
       if (rule.op === 'gt') return text > needle;
       if (rule.op === 'lt') return text < needle;
@@ -1155,13 +1476,13 @@ export function matchesFilter(row, prop, rule) {
 }
 
 export const CALCULATIONS = [
-  ['count', 'Count all'],
-  ['values', 'Count values'],
-  ['empty', 'Count empty'],
-  ['sum', 'Sum'],
-  ['average', 'Average'],
-  ['min', 'Min'],
-  ['max', 'Max'],
+  ['count', t('Count all')],
+  ['values', t('Count values')],
+  ['empty', t('Count empty')],
+  ['sum', t('Sum')],
+  ['average', t('Average')],
+  ['min', t('Min')],
+  ['max', t('Max')],
 ];
 
 export function calculate(name, rows, prop) {

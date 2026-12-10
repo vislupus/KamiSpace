@@ -4,6 +4,7 @@ import { InputRule, Node, mergeAttributes } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import { h } from '../../lib/dom.js';
 import { openPopover } from '../../lib/popover.js';
+import { t } from '../../lib/i18n.js';
 
 let katexPromise = null;
 
@@ -44,9 +45,9 @@ export function openEquationEditor(editor, pos, { displayMode }) {
     class: 'textarea equation-input',
     rows: displayMode ? 3 : 1,
     value: original,
-    placeholder: displayMode ? '\\int_0^1 x^2 \\, dx = \\frac{1}{3}' : 'E = mc^2',
+    placeholder: displayMode ? '\\int_0^1 x^2 \\, dx = \\frac{1}{3}' : t('E = mc^2'),
     spellcheck: false,
-    'aria-label': 'TeX source',
+    'aria-label': t('TeX source'),
   });
   const preview = h('div', { class: 'equation-preview' });
   const refresh = () => renderEquation(preview, input.value, displayMode);
@@ -76,7 +77,7 @@ export function openEquationEditor(editor, pos, { displayMode }) {
     if (event.key === 'Escape') cancelled = true;
   });
 
-  const done = h('button', { class: 'button button-primary button-small', type: 'button' }, 'Done');
+  const done = h('button', { class: 'button button-primary button-small', type: 'button' }, t('Done'));
   done.addEventListener('click', () => popover.close());
   const popover = openPopover({
     anchor: dom,
@@ -90,7 +91,7 @@ export function openEquationEditor(editor, pos, { displayMode }) {
       h(
         'div',
         { class: 'equation-editor-foot' },
-        h('span', { class: 'field-hint' }, 'TeX · rendered with KaTeX'),
+        h('span', { class: 'field-hint' }, t('TeX · rendered with KaTeX')),
         done,
       ),
     ),
@@ -175,7 +176,7 @@ export const BlockEquation = Node.create({
       displayMode: true,
       tag: 'div',
       className: 'equation-block',
-      placeholder: 'Add an equation',
+      placeholder: t('Add an equation'),
     });
   },
   addCommands() {
@@ -250,7 +251,7 @@ export const InlineEquation = Node.create({
       displayMode: false,
       tag: 'span',
       className: 'equation-inline',
-      placeholder: 'New equation',
+      placeholder: t('New equation'),
     });
   },
   addCommands() {

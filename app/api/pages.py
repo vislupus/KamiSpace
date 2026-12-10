@@ -52,6 +52,7 @@ def update_page(page_id: int, body: PageMetaIn, access: UserAccess, db: Db) -> d
         "font": page.font,
         "text_size": page.text_size,
         "full_width": page.full_width,
+        "show_toc": page.show_toc,
         "locked": page.locked,
         "updated_at": page.updated_at.isoformat(),
     }

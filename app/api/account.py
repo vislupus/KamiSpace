@@ -8,9 +8,9 @@ from fastapi import APIRouter
 
 from app.deps import CurrentSession, CurrentUser, Db
 from app.errors import Forbidden
-from app.schemas import AccountUpdateIn, PasswordChangeIn
+from app.schemas import AccountUpdateIn, PasswordChangeIn, PrefsIn
 from app.security import verify_password
-from app.services import audit, auth
+from app.services import audit, auth, prefs
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -26,6 +26,14 @@ def update_account(body: AccountUpdateIn, user: CurrentUser, db: Db) -> dict[str
         )
     db.commit()
     return auth.serialize_user(user, private=True)
+
+
+@router.patch("/prefs")
+def update_prefs(body: PrefsIn, user: CurrentUser, db: Db) -> dict[str, str]:
+    """Language and the way dates and numbers are written, for this person only."""
+    values = prefs.update(user, body.model_dump(exclude_unset=True))
+    db.commit()
+    return values
 
 
 @router.post("/password")

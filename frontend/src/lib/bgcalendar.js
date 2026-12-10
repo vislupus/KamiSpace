@@ -306,16 +306,32 @@ export function now(utcMs = Date.now()) {
 
 // -- formatting -----------------------------------------------------------------------
 
-/** "23.11.2026" */
+/** How dates are written: "dots" 23.11.2026, "slashes" 23/11/2026, "words" 23 November 2026. */
+let dateStyle = 'dots';
+let monthNames = null;
+
+export function setDateStyle(style, months = null) {
+  dateStyle = ['dots', 'slashes', 'words'].includes(style) ? style : 'dots';
+  monthNames = months;
+}
+
+function monthName(month) {
+  return (monthNames ?? MONTHS)[month - 1];
+}
+
+/** "23.11.2026" (or "23/11/2026", or "23 November 2026": the person's choice) */
 export function formatDate(value) {
   const { year, month, day } = parts(value);
-  return `${pad(day)}.${pad(month)}.${pad(year, 4)}`;
+  if (dateStyle === 'words') return `${day} ${monthName(month)} ${year}`;
+  const sign = dateStyle === 'slashes' ? '/' : '.';
+  return `${pad(day)}${sign}${pad(month)}${sign}${pad(year, 4)}`;
 }
 
 /** "23.11" */
 export function formatDayMonth(value) {
   const { month, day } = parts(value);
-  return `${pad(day)}.${pad(month)}`;
+  if (dateStyle === 'words') return `${day} ${monthName(month)}`;
+  return `${pad(day)}${dateStyle === 'slashes' ? '/' : '.'}${pad(month)}`;
 }
 
 /** "23.11.2026" or, with a time, "23.11.2026 14:30" (24-hour clock). */

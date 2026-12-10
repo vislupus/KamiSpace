@@ -9,6 +9,7 @@ import { h } from '../../lib/dom.js';
 import { loadEmoji, openEmojiPicker, rememberEmoji } from '../../lib/emoji-picker.js';
 import { searchEmoji } from '../../lib/emoji-search.js';
 import { createSuggestionRenderer } from './suggestion-menu.js';
+import { t } from '../../lib/i18n.js';
 
 const emojiKey = new PluginKey('emojiSuggestion');
 /** Letters, digits, "_", "+" and "-": two at least, so ":)" and "10:30" stay as typed. */
@@ -84,7 +85,7 @@ export const Emoji = Extension.create({
         },
         render: createSuggestionRenderer({
           className: 'emoji-menu',
-          emptyText: 'No emoji with that name',
+          emptyText: t('No emoji with that name'),
           onEscape: (view) => exitSuggestion(view, emojiKey),
           renderItem: (item) => [
             h('span', { class: 'slash-icon' }, item.char),

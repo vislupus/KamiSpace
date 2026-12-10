@@ -4,6 +4,7 @@ import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { askForUrl, insertBlockNode } from '../url-prompt.js';
 import { appContext } from './app-context.js';
+import { t } from '../../lib/i18n.js';
 
 function hostOf(url) {
   try {
@@ -99,8 +100,8 @@ export const Bookmark = Node.create({
 /** Ask for an address, insert the card, then fill in title and description. */
 export async function promptForBookmark(editor) {
   const url = await askForUrl(editor, {
-    placeholder: 'Paste a web address to bookmark…',
-    button: 'Bookmark',
+    placeholder: t('Paste a web address to bookmark…'),
+    button: t('Bookmark'),
   });
   if (url) await insertBookmark(editor, url);
 }

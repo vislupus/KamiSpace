@@ -1,6 +1,7 @@
 // Small, unobtrusive notifications.
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { t } from './i18n.js';
 
 let container = null;
 
@@ -45,7 +46,7 @@ export function toast(message, { type = 'info', action, duration = 4000 } = {}) 
   return { dismiss };
 }
 
-export function toastError(error, fallback = 'Something went wrong') {
+export function toastError(error, fallback = t('Something went wrong')) {
   if (error?.name === 'AbortError') return;
   toast(error?.message || fallback, { type: 'error' });
 }

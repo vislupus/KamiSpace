@@ -17,6 +17,7 @@ import { normalizeWebUrl } from '../url-prompt.js';
 import { appContext } from './app-context.js';
 import { insertBookmark } from './bookmark.js';
 import { embedTarget } from './embed.js';
+import { t } from '../../lib/i18n.js';
 
 const PAGE_PATH = /^\/p\/(\d+)\/?$/;
 const HOVER_DELAY = 280;
@@ -93,9 +94,9 @@ export function openLinkEditor(editor) {
   const input = h('input', {
     class: 'input',
     type: 'text',
-    placeholder: 'Paste a link or search pages…',
+    placeholder: t('Paste a link or search pages…'),
     value: existing,
-    'aria-label': 'Link address',
+    'aria-label': t('Link address'),
     spellcheck: false,
     autocomplete: 'off',
   });
@@ -117,12 +118,12 @@ export function openLinkEditor(editor) {
   function apply() {
     if (active >= 0 && matches[active]) {
       const target = matches[active];
-      setLink(`/p/${target.id}`, target.title || 'Untitled');
+      setLink(`/p/${target.id}`, target.title || t('Untitled'));
       return;
     }
     const href = normalizeUrl(input.value);
     if (!href) {
-      error.textContent = 'Enter a valid web address';
+      error.textContent = t('Enter a valid web address');
       input.focus();
       return;
     }
@@ -142,14 +143,14 @@ export function openLinkEditor(editor) {
         ? context
             .listPages()
             .filter((item) => item.id !== context.pageId)
-            .filter((item) => (item.title || 'Untitled').toLowerCase().includes(query))
+            .filter((item) => (item.title || t('Untitled')).toLowerCase().includes(query))
             .slice(0, SUGGESTIONS)
         : [];
     if (active >= matches.length) active = matches.length - 1;
     if (matches.length && active < 0) active = 0;
     if (!matches.length) active = -1;
     suggestions.replaceChildren(
-      ...(matches.length ? [h('div', { class: 'menu-heading' }, 'Link to page')] : []),
+      ...(matches.length ? [h('div', { class: 'menu-heading' }, t('Link to page'))] : []),
       ...matches.map((item, index) => {
         const row = h(
           'div',
@@ -159,7 +160,7 @@ export function openLinkEditor(editor) {
             'aria-selected': index === active ? 'true' : 'false',
           },
           h('span', { class: 'mention-icon' }, item.icon || icon('file-text', 15)),
-          h('span', { class: 'link-suggestion-title' }, item.title || 'Untitled'),
+          h('span', { class: 'link-suggestion-title' }, item.title || t('Untitled')),
         );
         row.addEventListener('mousedown', (event) => event.preventDefault());
         row.addEventListener('click', () => {
@@ -199,15 +200,15 @@ export function openLinkEditor(editor) {
       'div',
       { class: 'link-editor-row' },
       input,
-      h('button', { class: 'button button-primary button-small', type: 'submit' }, 'Apply'),
+      h('button', { class: 'button button-primary button-small', type: 'submit' }, t('Apply')),
       existing
         ? h(
             'button',
             {
               class: 'icon-button',
               type: 'button',
-              title: 'Remove link',
-              'aria-label': 'Remove link',
+              title: t('Remove link'),
+              'aria-label': t('Remove link'),
               onclick: remove,
             },
             icon('unlink', 15),
@@ -274,12 +275,12 @@ function createHoverCard(editor) {
         href,
         target: linkedPage ? null : '_blank',
         rel: 'noopener noreferrer nofollow',
-        title: 'Open link',
+        title: t('Open link'),
       },
       linkedPage
         ? h('span', { class: 'mention-icon' }, linkedPage.icon || icon('file-text', 14))
         : icon('globe', 14),
-      h('span', null, linkedPage ? linkedPage.title || 'Untitled' : href),
+      h('span', null, linkedPage ? linkedPage.title || t('Untitled') : href),
     );
     open.addEventListener('click', (event) => {
       event.preventDefault();
@@ -293,20 +294,20 @@ function createHoverCard(editor) {
         'div',
         { class: 'link-preview' },
         open,
-        button('Copy link', 'copy', async () => {
+        button(t('Copy link'), 'copy', async () => {
           const copied = await copyText(absoluteUrl(href));
-          toast(copied ? 'Link copied' : 'Could not copy the link', copied ? {} : { type: 'error' });
+          toast(copied ? t('Link copied') : t('Could not copy the link'), copied ? {} : { type: 'error' });
           hide();
         }),
         editor.isEditable
-          ? button('Edit link', 'pencil', () => {
+          ? button(t('Edit link'), 'pencil', () => {
               const target = anchor;
               hide();
               if (target && selectLink(editor, target)) openLinkEditor(editor);
             })
           : null,
         editor.isEditable
-          ? button('Remove link', 'unlink', () => {
+          ? button(t('Remove link'), 'unlink', () => {
               const target = anchor;
               hide();
               if (target && selectLink(editor, target)) {
@@ -364,19 +365,19 @@ function offerPasteChoices(editor, text, url, from, to) {
     anchor: () => rect,
     className: 'paste-menu',
     items: [
-      { heading: 'Paste as' },
+      { heading: t('Paste as') },
       { label: 'URL', icon: 'link', onSelect: () => view.focus() },
       {
-        label: 'Bookmark',
+        label: t('Bookmark'),
         icon: 'bookmark',
-        description: 'A card with the page title',
+        description: t('A card with the page title'),
         onSelect: () => replaceWith(() => insertBookmark(editor, url)),
       },
       embedTarget(url)
         ? {
-            label: 'Embed',
+            label: t('Embed'),
             icon: 'embed',
-            description: 'Show the page inside this one',
+            description: t('Show the page inside this one'),
             onSelect: () => replaceWith(() => editor.commands.insertEmbed(url)),
           }
         : null,

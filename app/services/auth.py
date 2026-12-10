@@ -30,6 +30,7 @@ from app.security import (
     password_needs_rehash,
     verify_password,
 )
+from app.services import prefs
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$|^[a-z0-9]{2,3}$")
 MIN_PASSWORD_LENGTH = 8
@@ -96,6 +97,7 @@ def serialize_user(user: User, *, private: bool = False) -> dict[str, Any]:
             is_active=user.is_active,
             created_at=user.created_at.isoformat(),
             last_login_at=user.last_login_at.isoformat() if user.last_login_at else None,
+            prefs=prefs.read(user),
         )
     return data
 

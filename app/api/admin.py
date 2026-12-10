@@ -12,12 +12,13 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse
 from sqlalchemy import delete, select
 
+from app import snapshots
 from app.db import utcnow
 from app.deps import AdminUser, Db, UserAccess, client_ip
 from app.errors import Conflict, NotFound
 from app.models import AuditEvent, Invite, User, UserSession
 from app.schemas import AppSettingsIn, InviteIn, PasswordResetIn, UserCreateIn, UserUpdateIn
-from app.services import audit, auth, backups, workspaces
+from app.services import accounts, audit, auth, backups, files, workspaces
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -110,6 +111,43 @@ def reset_password(
     )
     db.commit()
     return {"ok": True}
+
+
+@router.get("/users/{user_id}/deletion")
+def deletion_preview(user_id: int, admin: AdminUser, db: Db) -> dict[str, Any]:
+    """What deleting the account would remove. Numbers and names of spaces only."""
+    return accounts.deletion_plan(db, _get_user(db, user_id)).describe()
+
+
+@router.delete("/users/{user_id}")
+def delete_user(user_id: int, request: Request, admin: AdminUser, db: Db) -> dict[str, Any]:
+    """Remove an account for good, with its private pages.
+
+    Deactivating keeps everything and only closes the door; this cannot be
+    undone, so the database is copied first.
+    """
+    user = _get_user(db, user_id)
+    if user.id == admin.id:
+        raise Conflict("You cannot delete your own account")
+    if user.is_admin and user.is_active and auth.count_active_admins(db, excluding=user.id) == 0:
+        raise Conflict("The last active administrator cannot be deleted")
+    snapshots.take_snapshot("before-user-delete")
+    username = user.username
+    plan = accounts.deletion_plan(db, user)
+    summary = plan.describe()
+    paths = accounts.delete_user(db, user, plan)
+    audit.record(
+        db,
+        "user.deleted",
+        user=admin,
+        target_type="user",
+        target_id=user_id,
+        detail={"username": username, "pages": summary["pages"]},
+        ip=client_ip(request),
+    )
+    db.commit()
+    files.unlink_files(paths)
+    return {"ok": True, **summary}
 
 
 # -- invitations -------------------------------------------------------------

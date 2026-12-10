@@ -1,5 +1,6 @@
 // Thin fetch wrapper: JSON in/out, CSRF header, uniform errors.
 
+import { t } from './i18n.js';
 let csrfToken = null;
 
 export function setCsrfToken(token) {
@@ -31,7 +32,7 @@ async function parseError(response) {
   return new ApiError(
     response.status,
     error.code ?? 'http_error',
-    error.message ?? `Request failed (${response.status})`,
+    error.message ?? t('Request failed ({status})', { status: response.status }),
     error,
   );
 }
@@ -52,13 +53,13 @@ export async function request(method, url, body, options = {}) {
     response = await fetch(url, init);
   } catch (cause) {
     if (cause?.name === 'AbortError') throw cause;
-    throw new ApiError(0, 'network', 'Cannot reach the server. Check your connection.');
+    throw new ApiError(0, 'network', t('Cannot reach the server. Check your connection.'));
   }
   if (response.status === 401 && !options.noAuthRedirect) {
     // Session ended: send the user to sign in and come back afterwards.
     const next = encodeURIComponent(location.pathname);
     location.assign(`/login?next=${next}`);
-    throw new ApiError(401, 'unauthorized', 'Your session has ended');
+    throw new ApiError(401, 'unauthorized', t('Your session has ended'));
   }
   if (!response.ok) throw await parseError(response);
   if (response.status === 204) return null;

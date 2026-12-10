@@ -26,6 +26,13 @@ class AccountUpdateIn(Body):
     username: str = Field(max_length=64)
 
 
+class PrefsIn(Body):
+    language: Literal["en", "bg"] | None = None
+    date_style: Literal["dots", "slashes", "words"] | None = None
+    thousands: Literal["space", "comma", "dot", "none"] | None = None
+    decimal: Literal["comma", "dot"] | None = None
+
+
 class PasswordChangeIn(Body):
     current_password: str = Field(max_length=1024)
     new_password: str = Field(max_length=1024)
@@ -49,6 +56,7 @@ class PageMetaIn(Body):
     font: Literal["default", "serif", "mono"] | None = None
     text_size: int | None = Field(default=None, ge=12, le=32)
     full_width: bool | None = None
+    show_toc: bool | None = None
     locked: bool | None = None
 
 
@@ -57,7 +65,7 @@ class DatabaseCreateIn(Body):
     parent_id: int | None = None
     title: str = Field(default="", max_length=1000)
     # Which view comes first.
-    view: Literal["table", "board"] = "table"
+    view: Literal["table", "board", "gallery", "feed", "form"] = "table"
 
 
 class DatabaseUpdateIn(Body):
@@ -84,6 +92,27 @@ class RowUpdateIn(Body):
     color: str | None = Field(default=None, max_length=16)
     before_id: int | None = None
     after_id: int | None = None
+
+
+class FormAnswerIn(Body):
+    title: str = Field(default="", max_length=1000)
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+class CommentIn(Body):
+    body: str = Field(min_length=1, max_length=8000)
+    # The discussion being answered; without it a new one starts.
+    thread: str | None = Field(default=None, max_length=24)
+    kind: Literal["page", "text"] = "page"
+    quote: str | None = Field(default=None, max_length=2000)
+
+
+class CommentEditIn(Body):
+    body: str = Field(min_length=1, max_length=8000)
+
+
+class ResolveIn(Body):
+    resolved: bool
 
 
 class ContentSaveIn(Body):

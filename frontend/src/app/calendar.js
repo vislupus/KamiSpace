@@ -4,10 +4,7 @@
 // outside the installation; holidays are calculated (see lib/bgcalendar.js).
 import { api } from '../lib/api.js';
 import {
-  MONTHS,
   TIME_ZONE,
-  WEEKDAYS,
-  WEEKDAYS_LONG,
   addDays,
   addMonths,
   clockChanges,
@@ -29,6 +26,7 @@ import {
   startOfWeek,
   weekday,
 } from '../lib/bgcalendar.js';
+import { MONTHS, WEEKDAYS, WEEKDAYS_LONG } from '../lib/names.js';
 import { createMonthPicker, dateInput, timeInput } from '../lib/datepicker.js';
 import { h, replace } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
@@ -41,12 +39,13 @@ import { copyPageLink, wantsNewTab } from './actions.js';
 import { openPeek, peekedPageId } from './peek.js';
 import { navigate, pagePath } from './router.js';
 import { addRowPage, on, personalWorkspace, refreshTree, removePage } from './store.js';
+import { plural, t } from '../lib/i18n.js';
 
 const VIEWS = [
-  ['year', 'Year', 'KeyY'],
-  ['month', 'Month', 'KeyM'],
-  ['week', 'Week', 'KeyW'],
-  ['day', 'Day', 'KeyD'],
+  ['year', t('Year'), 'KeyY'],
+  ['month', t('Month'), 'KeyM'],
+  ['week', t('Week'), 'KeyW'],
+  ['day', t('Day'), 'KeyD'],
 ];
 const HOUR = 48; // pixels per hour in the week and day views
 const SNAP = 15; // minutes
@@ -106,7 +105,7 @@ function layoutBars(days, list) {
 
 export function mountCalendar({ container, topbar }) {
   document.title = 'Calendar · KamiSpace';
-  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, 'Calendar')));
+  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, t('Calendar'))));
 
   const query = new URLSearchParams(location.search);
   let view = VIEWS.some(([name]) => name === query.get('view')) ? query.get('view') : storageGet(VIEW_KEY, 'month');
@@ -123,7 +122,7 @@ export function mountCalendar({ container, topbar }) {
 
   const header = h('div', { class: 'cal-head' });
   const body = h('div', { class: 'cal-body' });
-  const side = h('aside', { class: 'cal-side', 'aria-label': 'Calendars' });
+  const side = h('aside', { class: 'cal-side', 'aria-label': t('Calendars') });
   const root = h('div', { class: 'cal' }, side, h('div', { class: 'cal-main' }, header, body));
   replace(container, root);
 
@@ -180,7 +179,7 @@ export function mountCalendar({ container, topbar }) {
     if (view === 'month') return `${MONTHS[month - 1]} ${year}`;
     if (view === 'week') {
       const monday = startOfWeek(cursor);
-      return `Week ${week.week} · ${formatRange(monday, addDays(monday, 6))}`;
+      return t('Week {week} · {value}', { week: week.week, value: formatRange(monday, addDays(monday, 6)) });
     }
     return `${WEEKDAYS_LONG[weekday(cursor) - 1]}, ${formatDate(cursor)} · Week ${week.week}`;
   }
@@ -214,7 +213,7 @@ export function mountCalendar({ container, topbar }) {
       loaded = key;
       render();
     } catch (error) {
-      if (!destroyed) toastError(error, 'Could not load the calendar');
+      if (!destroyed) toastError(error, t('Could not load the calendar'));
     }
     if (current === request) delete root.dataset.busy;
   }
@@ -232,13 +231,13 @@ export function mountCalendar({ container, topbar }) {
 
   function describe(item) {
     return [
-      item.title || 'Untitled',
+      item.title || t('Untitled'),
       item.end ? `${formatMoment(item.start)} → ${formatMoment(item.end)}` : formatMoment(item.start),
       item.kind === 'task'
         ? item.page_title
-          ? `Task in “${item.page_title}”`
-          : 'Task'
-        : `${item.database_title || 'Database'} · ${item.property}`,
+          ? t('Task in “{page}”', { page: item.page_title })
+          : t('Task')
+        : `${item.database_title || t('Database')} · ${item.property}`,
     ].join('\n');
   }
 
@@ -247,9 +246,9 @@ export function mountCalendar({ container, topbar }) {
       await api.delete(`/api/pages/${item.id}`);
       removePage(item.id);
       load({ force: true });
-      toast('Moved to the recycle bin', {
+      toast(t('Moved to the recycle bin'), {
         action: {
-          label: 'Undo',
+          label: t('Undo'),
           onClick: async () => {
             await api.post(`/api/trash/${item.id}/restore`).catch((error) => toastError(error));
             refreshTree();
@@ -258,7 +257,7 @@ export function mountCalendar({ container, topbar }) {
         },
       });
     } catch (error) {
-      toastError(error, 'Could not delete the event');
+      toastError(error, t('Could not delete the event'));
     }
   }
 
@@ -267,14 +266,14 @@ export function mountCalendar({ container, topbar }) {
     openMenu({
       anchor: () => new DOMRect(point.x, point.y, 0, 0),
       items: [
-        { label: 'Open in side peek', icon: 'peek', onSelect: () => openPeek(item.id) },
-        { label: 'Open as a full page', icon: 'maximize', onSelect: () => navigate(pagePath(item.id)) },
-        { label: 'Open in a new tab', icon: 'external', onSelect: () => window.open(pagePath(item.id), '_blank', 'noopener') },
+        { label: t('Open in side peek'), icon: 'peek', onSelect: () => openPeek(item.id) },
+        { label: t('Open as a full page'), icon: 'maximize', onSelect: () => navigate(pagePath(item.id)) },
+        { label: t('Open in a new tab'), icon: 'external', onSelect: () => window.open(pagePath(item.id), '_blank', 'noopener') },
         { separator: true },
-        { label: 'Copy link', icon: 'link', onSelect: () => copyPageLink(item.id) },
+        { label: t('Copy link'), icon: 'link', onSelect: () => copyPageLink(item.id) },
         item.kind === 'row' && item.can_edit
           ? {
-              label: 'Color',
+              label: t('Color'),
               icon: 'palette',
               submenu: colorItems(item.own_color, (color) =>
                 saveColor(`/api/databases/${item.database_id}/rows/${item.id}`, color, () => {
@@ -292,14 +291,14 @@ export function mountCalendar({ container, topbar }) {
           : null,
         item.kind === 'row' && item.can_edit ? { separator: true } : null,
         item.kind === 'row' && item.can_edit
-          ? { label: 'Delete', icon: 'trash-2', danger: true, onSelect: () => removeItem(item) }
+          ? { label: t('Delete'), icon: 'trash-2', danger: true, onSelect: () => removeItem(item) }
           : null,
       ],
     });
   }
 
   /** Menu items to choose a colour; the first one goes back to the automatic colour. */
-  function colorItems(current, onPick, automatic = 'Same as the calendar') {
+  function colorItems(current, onPick, automatic = t('Same as the calendar')) {
     return [
       { label: automatic, icon: 'refresh', checked: !current, onSelect: () => onPick(null) },
       { separator: true },
@@ -318,7 +317,7 @@ export function mountCalendar({ container, topbar }) {
     try {
       await api.patch(url, { color });
     } catch (error) {
-      toastError(error, 'Could not save the color');
+      toastError(error, t('Could not save the color'));
       load({ force: true });
     }
   }
@@ -361,7 +360,7 @@ export function mountCalendar({ container, topbar }) {
       [
         item.kind === 'task' ? icon(item.checked ? 'check-circle' : 'tasks', 12) : bar ? null : h('span', { class: 'cal-dot' }),
         time && !continued ? h('span', { class: 'cal-chip-time' }, time) : null,
-        h('span', { class: 'cal-chip-title' }, item.title || 'Untitled'),
+        h('span', { class: 'cal-chip-title' }, item.title || t('Untitled')),
       ],
     );
     if (item.kind === 'row' && item.can_edit) {
@@ -372,7 +371,7 @@ export function mountCalendar({ container, topbar }) {
           'application/x-kamispace-event',
           JSON.stringify({ id: item.id, property: item.property_id, from: el.dataset.day ?? dayOf(item.start) }),
         );
-        event.dataTransfer.setData('text/plain', item.title || 'Untitled');
+        event.dataTransfer.setData('text/plain', item.title || t('Untitled'));
       });
     }
     return el;
@@ -385,7 +384,7 @@ export function mountCalendar({ container, topbar }) {
     try {
       await api.patch(`/api/databases/${item.database_id}/rows/${item.id}`, { props: { [item.property_id]: value } });
     } catch (error) {
-      toastError(error, 'Could not move the event');
+      toastError(error, t('Could not move the event'));
     }
     load({ force: true });
   }
@@ -436,12 +435,12 @@ export function mountCalendar({ container, topbar }) {
     const workspace = personalWorkspace();
     if (!workspace) return;
     try {
-      await api.post('/api/databases', { workspace_id: workspace.id, title: 'Events', view: 'table' });
+      await api.post('/api/databases', { workspace_id: workspace.id, title: t('Events'), view: 'table' });
       await refreshTree();
       await load({ force: true });
-      toast('“Events” database created', { type: 'success', duration: 2500 });
+      toast(t('“Events” database created'), { type: 'success', duration: 2500 });
     } catch (error) {
-      toastError(error, 'Could not create the database');
+      toastError(error, t('Could not create the database'));
     }
   }
 
@@ -452,24 +451,24 @@ export function mountCalendar({ container, topbar }) {
         source.date_properties.map((property) => ({
           source,
           property,
-          label: source.date_properties.length > 1 ? `${source.title || 'Untitled'} · ${property.name}` : source.title || 'Untitled',
+          label: source.date_properties.length > 1 ? `${source.title || t('Untitled')} · ${property.name}` : source.title || t('Untitled'),
         })),
       );
     if (!targets.length) {
       const modal = openModal({
-        title: 'New event',
+        title: t('New event'),
         content: h(
           'div',
           { class: 'form' },
           h(
             'p',
             { class: 'muted', style: 'margin: 0' },
-            'Events are rows of a database with a Date property. Create a database for them, or add a Date property to one of yours — everything with a date then shows up here.',
+            t('Events are rows of a database with a Date property. Create a database for them, or add a Date property to one of yours — everything with a date then shows up here.'),
           ),
           h(
             'div',
             { class: 'modal-actions' },
-            h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, 'Cancel'),
+            h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, t('Cancel')),
             h(
               'button',
               {
@@ -481,7 +480,7 @@ export function mountCalendar({ container, topbar }) {
                   if (sources.some((source) => source.can_edit)) newEvent(day, time, until);
                 },
               },
-              'Create an “Events” database',
+              t('Create an “Events” database'),
             ),
           ),
         ),
@@ -490,21 +489,21 @@ export function mountCalendar({ container, topbar }) {
     }
 
     let allDay = time === null;
-    const name = h('input', { class: 'input', type: 'text', placeholder: 'Event name', 'aria-label': 'Event name', maxLength: 300 });
+    const name = h('input', { class: 'input', type: 'text', placeholder: t('Event name'), 'aria-label': t('Event name'), maxLength: 300 });
     const target = h(
       'select',
-      { class: 'select', 'aria-label': 'Database', style: 'width: 100%' },
+      { class: 'select', 'aria-label': t('Database'), style: 'width: 100%' },
       targets.map((entry, index) => h('option', { value: index }, entry.label)),
     );
     const remembered = storageGet('kamispace-calendar-target', null);
     const rememberedIndex = targets.findIndex((entry) => `${entry.source.id}:${entry.property.id}` === remembered);
     if (rememberedIndex >= 0) target.value = String(rememberedIndex);
-    const startDate = dateInput({ value: day, label: 'Start date', onChange: () => {} });
-    const endDate = dateInput({ value: null, label: 'End date', onChange: () => {} });
-    const startTime = timeInput({ value: time ?? '09:00', label: 'Start time', onChange: () => {} });
+    const startDate = dateInput({ value: day, label: t('Start date'), onChange: () => {} });
+    const endDate = dateInput({ value: null, label: t('End date'), onChange: () => {} });
+    const startTime = timeInput({ value: time ?? '09:00', label: t('Start time'), onChange: () => {} });
     const endTime = timeInput({
       value: until ?? clock(Math.min(minutesOf(time ?? '09:00') + 60, 23 * 60 + 59)),
-      label: 'End time',
+      label: t('End time'),
       onChange: () => {},
     });
     const wholeDay = h('input', { type: 'checkbox', checked: allDay });
@@ -528,7 +527,7 @@ export function mountCalendar({ container, topbar }) {
           const chosen = targets[Number(target.value)];
           const first = startDate.value;
           if (!first) {
-            error.textContent = 'Enter a start date (DD.MM.YYYY)';
+            error.textContent = t('Enter a start date (DD.MM.YYYY)');
             return;
           }
           const last = endDate.value ?? first;
@@ -537,13 +536,13 @@ export function mountCalendar({ container, topbar }) {
             value = { start: first, ...(last > first ? { end: last } : {}) };
           } else {
             if (!startTime.value) {
-              error.textContent = 'Enter a start time (HH:MM, 24-hour clock)';
+              error.textContent = t('Enter a start time (HH:MM, 24-hour clock)');
               return;
             }
             const start = `${first}T${startTime.value}`;
             const end = endTime.value ? `${last}T${endTime.value}` : null;
             if (end && end <= start) {
-              error.textContent = 'The end must be after the start';
+              error.textContent = t('The end must be after the start');
               return;
             }
             value = { start, ...(end ? { end } : {}) };
@@ -559,25 +558,25 @@ export function mountCalendar({ container, topbar }) {
             modal.close();
             load({ force: true });
           } catch (problem) {
-            error.textContent = problem.message || 'Could not create the event';
+            error.textContent = problem.message || t('Could not create the event');
           }
         },
       },
       name,
-      h('label', { class: 'field-label' }, 'Calendar (database)'),
+      h('label', { class: 'field-label' }, t('Calendar (database)')),
       target,
-      h('label', { class: 'checkbox' }, wholeDay, 'All day'),
-      h('div', { class: 'cal-form-row' }, h('span', null, 'Starts'), startDate.el, startTime.el),
-      h('div', { class: 'cal-form-row' }, h('span', null, 'Ends'), endDate.el, endTime.el),
+      h('label', { class: 'checkbox' }, wholeDay, t('All day')),
+      h('div', { class: 'cal-form-row' }, h('span', null, t('Starts')), startDate.el, startTime.el),
+      h('div', { class: 'cal-form-row' }, h('span', null, t('Ends')), endDate.el, endTime.el),
       error,
       h(
         'div',
         { class: 'modal-actions' },
-        h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, 'Cancel'),
-        h('button', { class: 'button button-primary', type: 'submit' }, 'Create'),
+        h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, t('Cancel')),
+        h('button', { class: 'button button-primary', type: 'submit' }, t('Create')),
       ),
     );
-    const modal = openModal({ title: 'New event', content: form });
+    const modal = openModal({ title: t('New event'), content: form });
     name.focus();
   }
 
@@ -587,7 +586,7 @@ export function mountCalendar({ container, topbar }) {
     const { year } = parts(cursor);
     const { forward, back } = clockChanges(year);
     const modal = openModal({
-      title: `Official holidays ${year}`,
+      title: t('Official holidays {year}', { year }),
       className: 'cal-holidays-modal',
       content: h(
         'div',
@@ -595,9 +594,9 @@ export function mountCalendar({ container, topbar }) {
         h(
           'div',
           { class: 'cal-legend' },
-          h('span', { class: 'cal-key is-holiday' }, 'Holiday'),
-          h('span', { class: 'cal-key is-lieu' }, 'Day off in lieu of a holiday on a weekend'),
-          h('span', { class: 'cal-key is-school' }, 'No classes (a working day)'),
+          h('span', { class: 'cal-key is-holiday' }, t('Holiday')),
+          h('span', { class: 'cal-key is-lieu' }, t('Day off in lieu of a holiday on a weekend')),
+          h('span', { class: 'cal-key is-school' }, t('No classes (a working day)')),
         ),
         h(
           'table',
@@ -634,9 +633,9 @@ export function mountCalendar({ container, topbar }) {
         h(
           'p',
           { class: 'muted cal-note' },
-          `Clocks go forward on ${formatDate(forward)} (03:00 → 04:00) and back on ${formatDate(back)} (04:00 → 03:00). `,
-          `${year} has ${isoWeek(isoDate(year, 12, 28)).week} ISO weeks. `,
-          'Holidays follow the Labour Code (art. 154); days off that the government adds for a single year cannot be calculated and are not shown.',
+          t('Clocks go forward on {forward} (03:00 → 04:00) and back on {back} (04:00 → 03:00). ', { forward: formatDate(forward), back: formatDate(back) }),
+          t('{year} has {week} ISO weeks. ', { year, week: isoWeek(isoDate(year, 12, 28)).week }),
+          t('Holidays follow the Labour Code (art. 154); days off that the government adds for a single year cannot be calculated and are not shown.'),
         ),
       ),
     });
@@ -669,8 +668,8 @@ export function mountCalendar({ container, topbar }) {
             {
               class: 'cal-source-color',
               type: 'button',
-              title: 'Color of this calendar',
-              'aria-label': `Color of ${label}`,
+              title: t('Color of this calendar'),
+              'aria-label': t('Color of {label}', { label }),
               onclick: (event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -686,7 +685,7 @@ export function mountCalendar({ container, topbar }) {
                           if (entry.kind === 'row' && entry.database_id === source.id && !entry.own_color) entry.color = picked;
                         }
                       }),
-                    'Automatic',
+                    t('Automatic'),
                   ),
                 });
               },
@@ -699,19 +698,19 @@ export function mountCalendar({ container, topbar }) {
     replace(
       side,
       picker.el,
-      h('div', { class: 'cal-side-title' }, 'Calendars'),
+      h('div', { class: 'cal-side-title' }, t('Calendars')),
       sources.length
         ? sources.map((source) =>
-            row(`db:${source.id}`, source.title || 'Untitled', source.color ?? paletteColor(source.id), 'Rows of this database that have a date', source),
+            row(`db:${source.id}`, source.title || t('Untitled'), source.color ?? paletteColor(source.id), t('Rows of this database that have a date'), source),
           )
-        : h('div', { class: 'cal-side-empty' }, 'Databases with a Date property show up here.'),
-      h('div', { class: 'cal-side-title' }, 'Other'),
-      row('tasks', 'My tasks with a due date', 'task'),
-      row('holidays', 'Holidays in Bulgaria', 'holiday', 'Calculated here, not downloaded'),
+        : h('div', { class: 'cal-side-empty' }, t('Databases with a Date property show up here.')),
+      h('div', { class: 'cal-side-title' }, t('Other')),
+      row('tasks', t('My tasks with a due date'), 'task'),
+      row('holidays', t('Holidays in Bulgaria'), 'holiday', t('Calculated here, not downloaded')),
       h(
         'div',
-        { class: 'cal-zone', title: `All times are clock times in ${TIME_ZONE}, whatever the time zone of this computer` },
-        `${TIME_ZONE} · UTC+${offsetAt(Date.now()) / 60}`,
+        { class: 'cal-zone', title: t('All times are clock times in {TIME_ZONE}, whatever the time zone of this computer', { TIME_ZONE }) },
+        t('{TIME_ZONE} · UTC+{value}', { TIME_ZONE, value: offsetAt(Date.now()) / 60 }),
       ),
     );
   }
@@ -729,8 +728,8 @@ export function mountCalendar({ container, topbar }) {
           {
             class: 'icon-button',
             type: 'button',
-            title: sideOpen ? 'Hide the calendar list' : 'Show the calendar list',
-            'aria-label': sideOpen ? 'Hide the calendar list' : 'Show the calendar list',
+            title: sideOpen ? t('Hide the calendar list') : t('Show the calendar list'),
+            'aria-label': sideOpen ? t('Hide the calendar list') : t('Show the calendar list'),
             'aria-pressed': String(sideOpen),
             onclick: () => {
               sideOpen = !sideOpen;
@@ -740,9 +739,9 @@ export function mountCalendar({ container, topbar }) {
           },
           icon('sidebar', 16),
         ),
-        h('button', { class: 'button button-small', type: 'button', title: 'Today (T)', onclick: () => go(view, now().date) }, 'Today'),
-        h('button', { class: 'icon-button', type: 'button', title: 'Previous (←)', 'aria-label': 'Previous', onclick: () => move(-1) }, icon('chevron-left', 16)),
-        h('button', { class: 'icon-button', type: 'button', title: 'Next (→)', 'aria-label': 'Next', onclick: () => move(1) }, icon('chevron-right', 16)),
+        h('button', { class: 'button button-small', type: 'button', title: t('Today (T)'), onclick: () => go(view, now().date) }, t('Today')),
+        h('button', { class: 'icon-button', type: 'button', title: t('Previous (←)'), 'aria-label': t('Previous'), onclick: () => move(-1) }, icon('chevron-left', 16)),
+        h('button', { class: 'icon-button', type: 'button', title: t('Next (→)'), 'aria-label': t('Next'), onclick: () => move(1) }, icon('chevron-right', 16)),
         h('h1', { class: 'cal-title' }, title()),
       ),
       h(
@@ -750,13 +749,13 @@ export function mountCalendar({ container, topbar }) {
         { class: 'cal-tools' },
         h(
           'button',
-          { class: 'button button-small button-ghost', type: 'button', title: `The official holidays of ${parts(cursor).year}`, onclick: openHolidays },
+          { class: 'button button-small button-ghost', type: 'button', title: t('The official holidays of {year}', { year: parts(cursor).year }), onclick: openHolidays },
           icon('flag', 14),
-          'Holidays',
+          t('Holidays'),
         ),
         h(
           'div',
-          { class: 'segmented', role: 'tablist', 'aria-label': 'Calendar view' },
+          { class: 'segmented', role: 'tablist', 'aria-label': t('Calendar view') },
           VIEWS.map(([name, label, code]) =>
             h(
               'button',
@@ -772,7 +771,7 @@ export function mountCalendar({ container, topbar }) {
             ),
           ),
         ),
-        h('button', { class: 'button button-primary button-small', type: 'button', onclick: () => newEvent(cursor) }, icon('plus', 14), 'New event'),
+        h('button', { class: 'button button-primary button-small', type: 'button', onclick: () => newEvent(cursor) }, icon('plus', 14), t('New event')),
       ),
     );
   }
@@ -793,7 +792,7 @@ export function mountCalendar({ container, topbar }) {
   function dayTitle(day) {
     const names = special(day).map((item) => `${item.name} — ${item.nameEn}`);
     const count = onDay(day).length;
-    return [`${WEEKDAYS_LONG[weekday(day) - 1]}, ${formatDate(day)}`, ...names, count ? `${count} event${count === 1 ? '' : 's'}` : null]
+    return [`${WEEKDAYS_LONG[weekday(day) - 1]}, ${formatDate(day)}`, ...names, count ? plural(count, '{count} event', '{count} events') : null]
       .filter(Boolean)
       .join('\n');
   }
@@ -813,14 +812,14 @@ export function mountCalendar({ container, topbar }) {
         h(
           'div',
           { class: 'cal-mini-grid' },
-          h('span', { class: 'cal-mini-week', title: 'ISO week number' }, 'W'),
+          h('span', { class: 'cal-mini-week', title: t('ISO week number') }, 'W'),
           WEEKDAYS.map((weekdayName, position) =>
             h('span', { class: `cal-mini-weekday${position >= 5 ? ' is-weekend' : ''}` }, weekdayName.slice(0, 2)),
           ),
           monthWeeks(year, month).flatMap((week) => [
             h(
               'button',
-              { class: 'cal-mini-week', type: 'button', title: `Week ${week.week} of ${week.year}`, onclick: () => go('week', week.days[0]) },
+              { class: 'cal-mini-week', type: 'button', title: t('Week {week} of {year}', { week: week.week, year: week.year }), onclick: () => go('week', week.days[0]) },
               String(week.week),
             ),
             ...week.days.map((day) =>
@@ -851,10 +850,10 @@ export function mountCalendar({ container, topbar }) {
         ? h(
             'div',
             { class: 'cal-legend cal-year-legend' },
-            h('span', { class: 'cal-key is-holiday' }, 'Holiday'),
-            h('span', { class: 'cal-key is-lieu' }, 'Day off in lieu'),
-            h('span', { class: 'cal-key is-school' }, 'No classes'),
-            h('span', { class: 'cal-key is-event' }, 'Has events'),
+            h('span', { class: 'cal-key is-holiday' }, t('Holiday')),
+            h('span', { class: 'cal-key is-lieu' }, t('Day off in lieu')),
+            h('span', { class: 'cal-key is-school' }, t('No classes')),
+            h('span', { class: 'cal-key is-event' }, t('Has events')),
           )
         : null,
     );
@@ -895,7 +894,7 @@ export function mountCalendar({ container, topbar }) {
       h(
         'div',
         { class: 'cal-month-head' },
-        h('span', { class: 'cal-week-number', title: 'ISO week number' }, 'W'),
+        h('span', { class: 'cal-week-number', title: t('ISO week number') }, 'W'),
         WEEKDAYS_LONG.map((name, index) => h('span', { class: `cal-weekday${index >= 5 ? ' is-weekend' : ''}` }, name)),
       ),
       weeks.map((week) => {
@@ -911,7 +910,7 @@ export function mountCalendar({ container, topbar }) {
           { class: 'cal-week-row' },
           h(
             'button',
-            { class: 'cal-week-number', type: 'button', title: `Week ${week.week} of ${week.year}`, onclick: () => go('week', week.days[0]) },
+            { class: 'cal-week-number', type: 'button', title: t('Week {week} of {year}', { week: week.week, year: week.year }), onclick: () => go('week', week.days[0]) },
             String(week.week),
           ),
           week.days.map((day, column) => {
@@ -944,7 +943,7 @@ export function mountCalendar({ container, topbar }) {
                         openDay(day, event.currentTarget);
                       },
                     },
-                    `+${more} more`,
+                    t('+{more} more', { more }),
                   )
                 : null,
             );
@@ -1111,7 +1110,7 @@ export function mountCalendar({ container, topbar }) {
           h('span', { class: 'cal-col-date' }, formatDayMonth(day)),
         ),
         names.map((item) => h('div', { class: `cal-col-holiday is-${item.kind}`, title: item.nameEn }, item.name)),
-        length !== 24 ? h('div', { class: 'cal-col-dst' }, length === 23 ? 'Clocks +1 h (23-hour day)' : 'Clocks −1 h (25-hour day)') : null,
+        length !== 24 ? h('div', { class: 'cal-col-dst' }, length === 23 ? t('Clocks +1 h (23-hour day)') : t('Clocks −1 h (25-hour day)')) : null,
       );
     });
 
@@ -1163,15 +1162,15 @@ export function mountCalendar({ container, topbar }) {
               {
                 class: `cal-dst${length === 23 ? ' is-skipped' : ' is-repeated'}`,
                 style: `top: ${3 * HOUR}px; height: ${HOUR}px`,
-                title: length === 23 ? 'The clocks go forward: 03:00 becomes 04:00, so this hour does not exist.' : 'The clocks go back: 04:00 becomes 03:00, so this hour happens twice.',
+                title: length === 23 ? t('The clocks go forward: 03:00 becomes 04:00, so this hour does not exist.') : t('The clocks go back: 04:00 becomes 03:00, so this hour happens twice.'),
               },
-              length === 23 ? '03:00 → 04:00 (no such hour)' : '04:00 → 03:00 (this hour twice)',
+              length === 23 ? t('03:00 → 04:00 (no such hour)') : t('04:00 → 03:00 (this hour twice)'),
             )
           : null,
         blocks.map(({ item, from, to, column, columns: total }) => {
           const short = to - from <= 30;
           const el = eventElement(item, `cal-block${short ? ' is-short' : ''}`, [
-            h('span', { class: 'cal-chip-title' }, item.title || 'Untitled'),
+            h('span', { class: 'cal-chip-title' }, item.title || t('Untitled')),
             h('span', { class: 'cal-chip-time' }, `${clock(from)}–${clock(Math.min(to, 24 * 60 - 1))}`),
           ]);
           el.style.top = `${(from / 60) * HOUR}px`;
@@ -1180,7 +1179,7 @@ export function mountCalendar({ container, topbar }) {
           el.style.width = `calc(${100 / total}% - 5px)`;
           el.draggable = false;
           if (item.kind === 'row' && item.can_edit) {
-            const grip = h('span', { class: 'cal-block-grip', title: 'Drag to change the end' });
+            const grip = h('span', { class: 'cal-block-grip', title: t('Drag to change the end') });
             grip.addEventListener('pointerdown', (event) => {
               event.stopPropagation();
               event.preventDefault();
@@ -1192,7 +1191,7 @@ export function mountCalendar({ container, topbar }) {
           return el;
         }),
         day === today.date
-          ? h('div', { class: 'cal-now', style: `top: ${(today.minutes / 60) * HOUR}px`, title: `Now: ${today.time}` }, h('span', { class: 'cal-now-time' }, today.time))
+          ? h('div', { class: 'cal-now', style: `top: ${(today.minutes / 60) * HOUR}px`, title: t('Now: {time}', { time: today.time }) }, h('span', { class: 'cal-now-time' }, today.time))
           : null,
       );
       grid.addEventListener('pointerdown', (event) => dragNew(event, grid, day));
@@ -1237,8 +1236,8 @@ export function mountCalendar({ container, topbar }) {
     return h(
       'div',
       { class: `cal-time${days.length === 1 ? ' is-day' : ''}`, style: `--days: ${days.length}` },
-      h('div', { class: 'cal-time-head' }, h('div', { class: 'cal-corner', title: 'ISO week number' }, `W${isoWeek(days[0]).week}`), heads),
-      h('div', { class: 'cal-time-allday' }, h('div', { class: 'cal-corner' }, 'All day'), allDay),
+      h('div', { class: 'cal-time-head' }, h('div', { class: 'cal-corner', title: t('ISO week number') }, `W${isoWeek(days[0]).week}`), heads),
+      h('div', { class: 'cal-time-allday' }, h('div', { class: 'cal-corner' }, t('All day')), allDay),
       scroller,
     );
   }

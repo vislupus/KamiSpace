@@ -6,6 +6,7 @@ import { icon } from '../lib/icons.js';
 import { openPopover } from '../lib/popover.js';
 import { pagePath } from './router.js';
 import { childrenOf, getPage, rootPages, sharedRoots, store } from './store.js';
+import { t } from '../lib/i18n.js';
 
 const OPEN_AFTER = 320; // ms of resting on a crumb before its list opens
 const CLOSE_AFTER = 220; // ms to travel from the crumb to the list
@@ -69,7 +70,7 @@ function show(crumb, pageId, currentId) {
             },
           },
           page.icon ? h('span', { class: 'menu-emoji' }, page.icon) : icon(page.kind === 'database' ? 'database' : 'file-text', 16),
-          h('span', { class: 'menu-label' }, page.title || 'Untitled'),
+          h('span', { class: 'menu-label' }, page.title || t('Untitled')),
         ),
       ),
       ...(more
@@ -84,7 +85,7 @@ function show(crumb, pageId, currentId) {
                   popover.reposition();
                 },
               },
-              `${more} more`,
+              t('{more} more', { more }),
             ),
           ]
         : []),

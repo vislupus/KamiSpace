@@ -351,7 +351,8 @@ fetched from the internet.
 **Databases** — `/database` puts a table into the page, `/board` a Kanban
 board. Both are views of the same thing: a set of rows, where every row is a
 page of its own with *properties* (status, person, date, number, select,
-multi-select, checkbox, URL, text, formula).
+multi-select, checkbox, URL, text, formula, relation, rollup). The views are
+*Table*, *Board*, *Gallery*, *Feed* and *Form*.
 
 - *Inline or full page*, as in Notion: `/database` and `/board` show the
   database inside the page you are writing; `/database-page` and
@@ -371,6 +372,21 @@ multi-select, checkbox, URL, text, formula).
   first row. Formulas are calculated as you enter data, can be sorted,
   filtered and summed like any column, and follow a property when it is
   renamed. Empty inputs give an empty result, not an error.
+- *Relations and rollups* bring information from another database into this
+  one: `+` → **From another database** → *Relation*, then choose the database.
+  A relation cell holds pages (rows) of that database: click it to search and
+  tick them; each one is a link that opens the page. A *Rollup* then shows
+  something about the linked pages: pick the relation, a property of the
+  other database and what to do with it — *Show the values*, *Count*, *Sum*,
+  *Average*, *Min*, *Max*, *Checked*, *Percent checked*. A project can so show
+  the summed hours of its tasks, a customer the dates of their orders. A
+  database can also be related to itself (a task and its sub-tasks). Rollups
+  sort, filter and sum up like any column.
+- *Conditional color*: view options → *Conditional color* → *New color
+  setting*: a property, a condition (as in filters), a colour, and whether
+  the *whole row* or *only the cell* is coloured. Every view has its own
+  settings; on boards and in galleries the card is coloured. Several settings
+  can apply to one row: the first one that fits wins.
 - *Entering data*: **Tab** stores the cell and opens the next one, Shift+Tab
   the one before, Enter stores and closes, Esc cancels. Only the row you
   changed is redrawn, so a table of thousands of rows stays quick.
@@ -397,6 +413,21 @@ multi-select, checkbox, URL, text, formula).
 - *Board*: one column per status (or person, or any select property — *Group
   by* in the view menu). Drag cards between columns and up and down; *+ New
   page* adds a card to that column; *Add a group* adds a status.
+- *Gallery*: every row is a card with the cover of its page (*Card preview* →
+  *Page cover* or *None*, and *Card size* small / medium / large in the view
+  options) and the properties the eye button switches on.
+- *Feed*: the pages one under another, newest first, each with its author,
+  the beginning of its text and its comments, which can be read and written
+  right there.
+- *Form*: questions whose answers become rows. Pick which properties are
+  asked, in which order, with a description and *Required*; *Preview* shows
+  the form as it will be filled in, *Share form* copies its link. Anyone who
+  can open the database (view access is enough) can answer through the link,
+  which shows only the form; every answer is a new row. (The rows are not
+  hidden from them: view access lets them open the database too.)
+- *Width*: a database opened as a page uses the whole width of the window, so
+  a wide table has room. *Appearance & layout* → *Full width* in the page
+  menu switches it to the width of a text page and back.
 - Views are the tabs above the database: add as many as you like, each with
   its own filters, sorting, visible properties and layout. Click the active
   tab for its options.
@@ -477,10 +508,27 @@ not shared with them at all (they then see the text of that one task, nothing
 else of the page). For work that needs more than a checklist — a status, a
 board, several people — use a database (above) with a *Person* property.
 
+**Map of the page** — a page with headings shows small lines at its right
+edge, one per heading. Point at them for the list of headings and click one
+to go there; the heading you are reading is marked. *Appearance & layout* →
+*Table of contents* switches the map off for a page.
+
+**Comments** — select some text and press the comment button of the small
+toolbar (or Ctrl+Shift+M). The passage is marked; clicking it opens the
+discussion in the panel on the right, where others reply. A discussion can be
+*resolved* (the mark goes, the discussion stays under *Resolved*) and opened
+again; your own comments can be edited and deleted. The speech-bubble button
+in the top bar opens the panel, and *Comment on the page* starts a discussion
+about the page as a whole. Writing comments needs edit access; viewers read
+them.
+
+**Top bar** — next to *Share* there is a button that copies the link of the
+page (also Ctrl+Alt+L).
+
 **Page menu (⋯)** — *Copy link*, *Copy page contents* (as Markdown and rich
-text), *Appearance & layout* (default / serif / mono font, **text size** from
-12 to 32 px with a live slider — headings and the title scale with it — and
-full width), *Lock page* (nobody can edit until it is unlocked), *Export as
+text), *Appearance & layout* (the font — default, serif or mono, each shown
+as a sample — **text size** from 12 to 32 px with a live slider — headings and
+the title scale with it — full width and the map of headings), *Lock page* (nobody can edit until it is unlocked), *Export as
 Markdown*, *Import Markdown as sub-page*, version history.
 
 **Markdown files** — *Export as Markdown* downloads the page as a `.md` file;
@@ -504,6 +552,9 @@ down (or use the arrow keys), then *Save position*.
 | Ctrl+Shift+L | Light / dark |
 | Ctrl+Shift+F | Focus mode (Esc to leave) |
 | Ctrl+/ | List of shortcuts |
+| Ctrl+Alt+L | Copy the link to the page |
+| Ctrl+Shift+P | Move the page to… |
+| Ctrl+Shift+M | Comment on the selected text |
 | Esc | Select the block the caret is in |
 | ↑ / ↓ (block selected) | Select the block above / below |
 | Shift+↑ / Shift+↓ (block selected) | Select one block more, or one less. A selection that leaves its block — by dragging, with Shift+arrows, or Ctrl+A — always covers whole blocks, each marked with its own rectangle |
@@ -532,6 +583,20 @@ keys, so they also work while a Cyrillic keyboard layout is active.
 
 On macOS use ⌘ instead of Ctrl.
 
+**Language and formats** — Settings → *Language & formats*, for each person
+separately:
+
+- *Language* of menus, buttons and messages: English or Bulgarian (the page
+  is loaded again when it changes; the sign-in page remembers the language
+  last used in the browser).
+- *Dates*: `24.12.2026`, `24/12/2026`, or with the month in words
+  (`24 December 2026`, `24 декември 2026`).
+- *Numbers*: the sign between thousands — a space, a comma, a dot or nothing
+  — and the decimal sign — a comma or a dot. With a space, digits are grouped
+  from 10 000 on (`9999`, `10 000`), which is the Bulgarian standard; with a
+  comma or a dot from 1,000 on. A number typed the other way (`1234.5` when
+  the decimal sign is a comma) is still understood.
+
 **Saving** is automatic, about a second after you stop typing. The indicator in
 the top bar shows *Unsaved changes → Saving… → Saved*, or *Offline — will
 retry* when the server cannot be reached. If the same page was changed
@@ -556,6 +621,17 @@ version to keep, and the other one stays in the version history.
   workspaces they are not a member of. Adding themselves to a team workspace
   is possible and recorded in the activity log. Note that whoever controls the
   server can always read the database file itself.
+
+- **Deactivating or deleting an account** (Settings → Users → ⋯). A
+  deactivated account cannot sign in, everything it owns stays, and it can be
+  reactivated. *Delete account…* removes it for good: its private pages and
+  their files are deleted, team workspaces it was alone in are deleted,
+  workspaces it owned together with others get another owner, and what it
+  wrote in team workspaces and on shared pages stays (shown as *Deleted
+  account*). The dialog says exactly what will go, the username has to be
+  typed, and a copy of the database is saved first
+  (`python -m app snapshots` lists the copies). Nobody can delete their own
+  account, and the last administrator cannot be deleted.
 
 All of this is enforced by the server on every request — including file
 downloads, search results and version history.
@@ -645,22 +721,24 @@ automated tests.
 | Block handling | `+` button, drag handle with drop indicator and block menu (turn into, duplicate, move, delete) for every block at any depth — inside toggles, columns, callouts, quotes and for single list items; keyboard move/duplicate; floating selection toolbar |
 | Links | Hover card (address, copy, edit, remove), click to open, Ctrl+K editor with page suggestions, "Paste as" URL / bookmark / embed |
 | Files | Drag-and-drop and paste upload with placeholders, images with resize handles, alignment, caption and full-size view (lazy loaded), video and audio players with seeking, PDF preview, download cards; type allow-list with content sniffing, size limit, generated storage names, access-controlled downloads |
-| Pages | Unlimited nesting, sub-pages linked in their parent, icon, cover image with repositioning, appearance (font, text size, full width), lock, create / rename / move (dialog and sidebar drag-and-drop) / duplicate / delete, recycle bin, favourites, recents, breadcrumbs (pointing at a page in the path lists the pages beside it, to go sideways), library of all pages |
+| Pages | Unlimited nesting, sub-pages linked in their parent, icon, cover image with repositioning, appearance (font, text size, full width), a map of the headings at the edge of the page, a copy-link button in the top bar, lock, create / rename / move (dialog and sidebar drag-and-drop) / duplicate / delete, recycle bin, favourites, recents, breadcrumbs (pointing at a page in the path lists the pages beside it, to go sideways), library of all pages |
+| Comments | On selected text (the passage is marked and opens its discussion) and on a page as a whole; replies, edit and delete of one's own, resolve and reopen; a panel beside the page; a count on database rows and discussions inside the feed view; permissions as for the page (editors write, viewers read) |
 | Markdown | Export a page as `.md`, import `.md` files as pages, copy page contents |
 | Tasks | Assign to-do items to people (`@name`, carried over on Enter, several at once, whole list), due dates, "My tasks" with a counter; the assignee can tick a task from the list or in a read-only page |
 | Calendar | Year / month / week / day views; Monday-first ISO weeks with week numbers; DD.MM.YYYY and 24-hour time; Europe/Sofia with clock changes; Bulgarian official holidays, Orthodox Easter and days in lieu, calculated offline; dated database rows (with or without time, ranges) and due tasks; new events, drag to another day |
 | Tables | Notion-style simple tables: add bars with drag, row / column handles with menus and drag-to-move, header row / column, column resize, framed current cell, Enter / Tab navigation |
 | Keyboard and mouse | Block selection (Esc, arrows, Enter, Delete), Ctrl+Shift+0…9 turn-into, layout-independent shortcuts (work on a Cyrillic layout), middle button / Ctrl+click to open in a new tab |
-| Databases | Inline, full-page (linked from the page) or a linked view of an existing database; rows are pages; properties: title, text, number (plain, percent, progress bar), select, multi-select, status, date (with end date), person, checkbox, URL, formula; formulas with ready-made columns (number of days, working days, days left, calculation) and an editor with functions for dates, numbers, logic and text; table view (inline editing with Tab between cells, resize and reorder columns, drag rows, calculations) and board view (group by status / select / person, drag cards); a colour per row and per database, used by the calendar; several views per database with filters, sorts, search and hidden properties; row pages with a property list; permissions, recycle bin and search as for pages |
+| Databases | Inline, full-page (linked from the page) or a linked view of an existing database; rows are pages; properties: title, text, number (plain, percent, progress bar), select, multi-select, status, date (with end date), person, checkbox, URL, formula, relation (rows of another database, or of the same one) and rollup (show, count, sum, average, min, max, checked, percent checked of a property of the related rows); formulas with ready-made columns (number of days, working days, days left, calculation) and an editor with functions for dates, numbers, logic and text; table view (inline editing with Tab between cells, resize and reorder columns, drag rows, calculations) board view (group by status / select / person, drag cards), gallery view (cards with the page cover, three sizes), feed view (pages as posts with their text and comments) and form view (a builder with required questions, a preview and a link; every answer becomes a row); conditional colours per view (whole row or one cell); a database page uses the full width of the window (switchable); a colour per row and per database, used by the calendar; several views per database with filters, sorts, search and hidden properties; row pages with a property list; permissions, recycle bin and search as for pages |
 | Emoji | The complete Unicode set, bundled; search in English and Bulgarian; recently used; `:name` at the caret and `/emoji`; emoji the system fonts cannot draw are left out |
 | Many users | Several worker processes on one server (`KAMISPACE_WORKERS`); answers of any size in a fixed number of queries; gzip; writers queue instead of failing |
 | Search | SQLite FTS5 over titles, content and page hierarchy; prefix matching, ranked, highlighted snippets, permission filtered; Ctrl+K palette with keyboard navigation |
 | Accounts | Username and password only, changeable username, Argon2id hashes, server-side sessions in HttpOnly cookies, idle and absolute expiry, CSRF protection, sign-in rate limiting, change password, list and revoke own sessions |
-| Administration | Create and rename users, invitation links, optional open registration, deactivate, reset password, admin role, team workspaces and members, activity log |
+| Administration | Create and rename users, invitation links, optional open registration, deactivate, delete for good (with a database snapshot first), reset password, admin role, team workspaces and members, activity log |
 | Permissions | Private pages, team workspace roles, per-page view/edit sharing with inheritance, enforced on every endpoint |
 | Saving | Debounced autosave with state indicator, offline retry with backoff, unsaved-changes warning, optimistic concurrency (revision check), conflict resolution without data loss, idle tabs pick up newer content |
 | Versions | Automatic snapshots grouped by author and time, named versions, read-only preview, restore as a new version |
 | Backups | Online SQLite snapshot + uploads in one archive, create / list / download / delete in settings, CLI backup and restore |
+| Language and formats | Interface in English or Bulgarian, chosen per person and stored with the account; dates with dots, slashes or the month in words; thousands separated by a space (from 10 000 on), comma, dot or nothing; decimal comma or dot |
 | UI | Light and dark themes (persisted), collapsible sidebar, focus mode, keyboard shortcuts, toasts, confirmation dialogs, empty and loading states, laptop-first responsive layout, overlay sidebar on small screens |
 
 ### Partial — works, with known limits
@@ -678,7 +756,9 @@ automated tests.
 | Web bookmarks | Title and description are fetched by the server, which therefore needs outbound internet access (and no proxy in between). Without it the card shows the address |
 | Markdown export | Pictures and files are referenced, not bundled, so a `.md` file imports with its pictures only on the same KamiSpace instance. Text colours, assignees and due dates are not written to Markdown |
 | Tasks | The assignee is not notified (nothing is emailed); they see the task in "My tasks". Rows of a database that have a person are not listed there — "My tasks" covers to-do items |
-| Databases | The side peek is not part of the address: reloading the browser closes it. No relations between databases or roll-ups; a formula reads the values of its own row only, is calculated in the browser (so it is not in exports and the calendar does not show formula dates), and skin tones of emoji cannot be chosen; views are table and board (no timeline or gallery; the Calendar shows the dated rows of all databases together). Property values are not part of version history and are not searched (row names and page text are). Deleting the database block from a page leaves the database as a sub-page; delete that page to remove it. Two people editing the same database see each other's changes after reloading |
+| Databases | The side peek is not part of the address: reloading the browser closes it. A relation is one-way: the other database does not get a column pointing back (add a relation there as well if you need one), and a rollup cannot read another rollup, a formula or a relation. A formula reads the values of its own row only (not rollups); formulas and rollups are calculated in the browser, so they are not in exports and the calendar does not show formula dates. Skin tones of emoji cannot be chosen. There is no timeline view, and no calendar or map view per database (the Calendar shows the dated rows of all databases together). A form is answered by people with an account and at least view access to the database — there are no public forms; files cannot be attached to an answer. Conditional colours compare with fixed values, not with other properties. Property values are not part of version history and are not searched (row names and page text are). Deleting the database block from a page leaves the database as a sub-page; delete that page to remove it. Two people editing the same database see each other's changes after reloading |
+| Comments | Nobody is notified of a comment or a reply (nothing is emailed): the marks in the text, the counts and the panel show them. No mentions, reactions or attachments in comments. Deleting the commented text leaves the discussion in the panel, marked as no longer in the text. Comments are not searched and are not part of Markdown export |
+| Language | The interface is translated; error messages that come from the server, and the names given to things at creation (the "Status" property and its options, "Untitled" pages already saved), stay as they were created. Changing the language loads the page again |
 | Images | Width is kept as a percentage of the text column (10–100 %). Pictures cannot be cropped, and text does not wrap around them |
 | Links | Clicking a link opens it (as in Notion); to change its text, edit around it or use *Edit link* on the hover card. The hover card needs a pointer |
 | Touch devices | Reading and typing work and the layout adapts, but block handles and drag-and-drop need a pointer |
@@ -688,8 +768,8 @@ automated tests.
 
 ### Planned — not implemented
 
-Backlinks ("pages that link here"), graph view, templates, comments, synced
-blocks, database relations / roll-ups / formulas and timeline views,
+Backlinks ("pages that link here"), graph view, templates, synced blocks,
+timeline views, two-way relations, public forms, notifications and mentions,
 recurring events, PDF export, side-by-side version comparison
 (full snapshots are already stored for it), real-time collaborative editing,
 two-factor authentication.
@@ -721,6 +801,15 @@ database fits it, and `uv run python -m app status` shows which code and data
 directory a command is using — see
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#10-updating).
 
+- This version changes the database (revision `0004`: comments, personal
+  language and format settings): take a backup first
+  (`uv run python -m app backup`), then upload the code and run
+  `uv run python -m app migrate` before restarting — or simply restart, which
+  migrates as well.
+- Database pages now use the full width of the window; *Appearance & layout*
+  → *Full width* turns that off per page.
+- Numbers are written with a space from 10 000 on (`9999`, `10 000`);
+  everyone can choose another way under Settings → *Language & formats*.
 - Pages with "Small text" keep their look: they get a text size of 14 px.
 - Tasks assigned to somebody without access to the page now show up in that
   person's "My tasks" (the task only, not the page) — see

@@ -5,6 +5,7 @@ import { icon } from '../../lib/icons.js';
 import { promptDialog } from '../../lib/modal.js';
 import { store } from '../store.js';
 import { editValue, isEmpty, newId, optionPill, personChip, renderValue, valueOf } from './values.js';
+import { t } from '../../lib/i18n.js';
 
 const NONE = '__none__';
 
@@ -15,12 +16,12 @@ export function renderBoard(ctx) {
     return h(
       'div',
       { class: 'db-empty' },
-      'A board needs a Select, Status or Person property to group its cards by. Add one from a table view, then choose it under “Group by”.',
+      t('A board needs a Select, Status or Person property to group its cards by. Add one from a table view, then choose it under “Group by”.'),
     );
   }
   const byPerson = group.type === 'person';
   const columns = [
-    { key: NONE, label: byPerson ? 'Unassigned' : `No ${group.name}`, color: 'default' },
+    { key: NONE, label: byPerson ? t('Unassigned') : t('No {name}', { name: group.name }), color: 'default' },
     ...(byPerson
       ? [...store.users].map(([id]) => ({ key: String(id), person: id, color: 'default' }))
       : (group.options ?? []).map((option) => ({ key: option.id, option, color: option.color }))),
@@ -50,7 +51,7 @@ export function renderBoard(ctx) {
 
     for (const row of cards) {
       const editable = canEdit && row.can_edit;
-      const title = h('div', { class: `db-card-title${row.title ? '' : ' db-untitled'}` }, row.icon ? `${row.icon} ` : '', row.title || 'Untitled');
+      const title = h('div', { class: `db-card-title${row.title ? '' : ' db-untitled'}` }, row.icon ? `${row.icon} ` : '', row.title || t('Untitled'));
       const card = h(
         'div',
         {
@@ -58,7 +59,11 @@ export function renderBoard(ctx) {
           draggable: editable,
           tabIndex: 0,
           role: 'link',
-          dataset: { row: row.id, ...(row.color ? { color: row.color } : {}) },
+          dataset: {
+            row: row.id,
+            ...(row.color ? { color: row.color } : {}),
+            ...(ctx.tint(row).row ? { tint: ctx.tint(row).row } : {}),
+          },
         },
         title,
         cardProperties.map((prop) => {
@@ -77,7 +82,7 @@ export function renderBoard(ctx) {
         }),
       );
       const rename = () =>
-        editValue({ id: 'title', name: 'Name', type: 'title' }, row.title, card, {
+        editValue({ id: 'title', name: t('Name'), type: 'title' }, row.title, card, {
           onChange: (next) => ctx.updateRow(row, { title: next ?? '' }),
           onProperty: () => {},
         });
@@ -90,8 +95,8 @@ export function renderBoard(ctx) {
             {
               class: 'db-card-tool',
               type: 'button',
-              title: 'Rename',
-              'aria-label': 'Rename',
+              title: t('Rename'),
+              'aria-label': t('Rename'),
               onclick: (event) => {
                 event.stopPropagation();
                 rename();
@@ -104,8 +109,8 @@ export function renderBoard(ctx) {
             {
               class: 'db-card-tool',
               type: 'button',
-              title: 'More',
-              'aria-label': 'Card options',
+              title: t('More'),
+              'aria-label': t('Card options'),
               onclick: (event) => {
                 event.stopPropagation();
                 ctx.rowMenu(row, event.currentTarget);
@@ -118,7 +123,7 @@ export function renderBoard(ctx) {
         card.addEventListener('dragstart', (event) => {
           dragged = { row, from: column.key };
           event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setData('text/plain', row.title || 'Untitled');
+          event.dataTransfer.setData('text/plain', row.title || t('Untitled'));
           setTimeout(() => card.classList.add('is-dragging'), 0);
         });
         card.addEventListener('dragend', () => {
@@ -166,8 +171,8 @@ export function renderBoard(ctx) {
               {
                 class: 'db-card-tool db-column-add',
                 type: 'button',
-                title: 'Add a card',
-                'aria-label': `Add a card to ${column.option?.name ?? column.label ?? 'this column'}`,
+                title: t('Add a card'),
+                'aria-label': t('Add a card to {value}', { value: column.option?.name ?? column.label ?? 'this column' }),
                 onclick: () => addCard({ beforeId: cards[0]?.id ?? null }),
               },
               icon('plus', 14),
@@ -180,7 +185,7 @@ export function renderBoard(ctx) {
             'button',
             { class: 'db-add-card', type: 'button', onclick: () => addCard({ afterId: cards.at(-1)?.id ?? null }) },
             icon('plus', 14),
-            'New page',
+            t('New page'),
           )
         : null,
     );
@@ -242,7 +247,7 @@ export function renderBoard(ctx) {
           class: 'db-add-group',
           type: 'button',
           onclick: async () => {
-            const name = await promptDialog({ title: `New ${group.name.toLowerCase()} group`, placeholder: 'Name', confirmLabel: 'Add' });
+            const name = await promptDialog({ title: t('New {value} group', { value: group.name.toLowerCase() }), placeholder: t('Name'), confirmLabel: t('Add') });
             if (!name) return;
             const colors = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
             const used = new Set((group.options ?? []).map((option) => option.color));
@@ -251,7 +256,7 @@ export function renderBoard(ctx) {
           },
         },
         icon('plus', 14),
-        'Add a group',
+        t('Add a group'),
       ),
     );
   }

@@ -15,6 +15,7 @@ from app.config import BASE_DIR, get_settings
 from app.deps import get_optional_session
 from app.models import UserSession
 from app.schema import schema_state
+from app.services import prefs
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
@@ -64,6 +65,16 @@ def asset_tags(entry: str) -> dict[str, list[str]]:
     }
 
 
+# Not a secret and not trusted: only which language the sign-in page is shown in.
+LANGUAGE_COOKIE = "kamispace_lang"
+
+
+def _guest_language(request: Request) -> str:
+    """The language last used in this browser, for pages shown before signing in."""
+    wanted = request.cookies.get(LANGUAGE_COOKIE)
+    return wanted if wanted in prefs.CHOICES["language"] else prefs.DEFAULTS["language"]
+
+
 def _render(request: Request, template: str, entry: str, **context: Any) -> Response:
     return templates.TemplateResponse(
         request,
@@ -77,14 +88,28 @@ def _render(request: Request, template: str, entry: str, **context: Any) -> Resp
 def login_page(request: Request, session: OptionalSession) -> Response:
     if session is not None:
         return RedirectResponse("/", status_code=303)
-    return _render(request, "auth.html", "src/auth.js", mode="login", title="Sign in")
+    return _render(
+        request,
+        "auth.html",
+        "src/auth.js",
+        mode="login",
+        title="Sign in",
+        language=_guest_language(request),
+    )
 
 
 @router.get("/register", response_class=HTMLResponse)
 def register_page(request: Request, session: OptionalSession) -> Response:
     if session is not None:
         return RedirectResponse("/", status_code=303)
-    return _render(request, "auth.html", "src/auth.js", mode="register", title="Create account")
+    return _render(
+        request,
+        "auth.html",
+        "src/auth.js",
+        mode="register",
+        title="Create account",
+        language=_guest_language(request),
+    )
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -98,7 +123,16 @@ def app_shell(request: Request, session: OptionalSession) -> Response:
         target = request.url.path
         suffix = f"?next={target}" if target != "/" else ""
         return RedirectResponse(f"/login{suffix}", status_code=303)
-    return _render(request, "app.html", "src/main.js", title="KamiSpace")
+    # The language is known before the first script runs, so nothing is drawn
+    # in one language and redrawn in another.
+    language = prefs.read(session.user)["language"]
+    response = _render(request, "app.html", "src/main.js", title="KamiSpace", language=language)
+    # Remembered in the browser, so the sign-in page speaks the same language.
+    if request.cookies.get(LANGUAGE_COOKIE) != language:
+        response.set_cookie(
+            LANGUAGE_COOKIE, language, max_age=365 * 24 * 3600, samesite="lax", path="/"
+        )
+    return response
 
 
 @router.get("/healthz")

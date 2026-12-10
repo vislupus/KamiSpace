@@ -27,7 +27,7 @@ logger = logging.getLogger("kamispace.schema")
 
 # The newest migration this code needs. Raise it together with every new
 # migration (a test fails otherwise).
-REQUIRED_REVISION = "0003"
+REQUIRED_REVISION = "0004"
 
 MIGRATIONS_DIR = BASE_DIR / "migrations"
 

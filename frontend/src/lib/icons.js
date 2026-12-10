@@ -13,6 +13,8 @@ import {
   SquareCode, SquarePen, Star, StickyNote, Strikethrough, Sun, Table, TextQuote, Trash, Trash2,
   TriangleAlert, Type, Underline, Unlink, Upload, User, UserPlus, Users, X, Zap, createElement,
   SquareFunction, Palette, CalendarRange, Briefcase, Hourglass, Calculator, FileSymlink, PanelTop,
+  MessageSquare, LayoutGrid, Newspaper, ClipboardList, ArrowUpRight, ScanSearch, PaintBucket,
+  TableOfContents, CircleArrowUp, CheckCheck, Asterisk, MoveHorizontal, Languages,
 } from 'lucide';
 
 const ICONS = {
@@ -46,6 +48,10 @@ const ICONS = {
   upload: Upload, user: User, 'user-plus': UserPlus, users: Users, x: X, zap: Zap,
   formula: SquareFunction, palette: Palette, 'calendar-range': CalendarRange, briefcase: Briefcase,
   hourglass: Hourglass, calculator: Calculator, 'page-link': FileSymlink, inline: PanelTop,
+  comment: MessageSquare, gallery: LayoutGrid, feed: Newspaper, form: ClipboardList,
+  relation: ArrowUpRight, rollup: ScanSearch, paint: PaintBucket, toc: TableOfContents,
+  send: CircleArrowUp, resolve: CheckCheck, asterisk: Asterisk, width: MoveHorizontal,
+  languages: Languages,
 };
 
 // Drawing an icon from its description is slow next to copying one that was

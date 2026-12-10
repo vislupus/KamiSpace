@@ -681,24 +681,23 @@ test.describe('Page menu', () => {
   test('appearance & layout: font, text size and full width are kept', async ({ page }) => {
     const created = await openNewPage(page, session, { title: 'Styled', content: doc('some text') });
     const article = page.locator('article.page');
-    const choose = async (label) => {
-      await page.getByRole('button', { name: 'Page menu' }).last().click();
-      await page.locator('.menu-item', { hasText: 'Appearance & layout' }).click();
-      await page.getByRole('menuitem', { name: label }).click();
-    };
+    // One panel holds the fonts, the text size and the width.
+    const panel = page.locator('.appearance');
+    await page.getByRole('button', { name: 'Page menu' }).last().click();
+    await page.locator('.menu-item', { hasText: 'Appearance & layout' }).click();
     const widthBefore = (await editor(page).boundingBox()).width;
     const sizeBefore = await editor(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
-    await choose('Serif');
+    await panel.locator('.font-tile[data-font="serif"]').click();
     await expect(article).toHaveClass(/font-serif/);
     expect(await editor(page).evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Charter|Georgia|serif/);
     // Text size: a slider with presets; text, headings and the title follow it.
-    await choose(/Text size/);
-    await page.locator('.text-size-presets').getByRole('button', { name: 'Small' }).click();
+    await panel.locator('.text-size-presets').getByRole('button', { name: 'Small' }).click();
     expect(await editor(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(sizeBefore);
-    await page.keyboard.press('Escape');
-    await choose('Full width');
+    await panel.getByRole('switch', { name: 'Full width' }).click();
     await expect(article).toHaveClass(/is-wide/);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
     expect((await editor(page).boundingBox()).width).toBeGreaterThan(widthBefore + 100);
 
     await page.reload();

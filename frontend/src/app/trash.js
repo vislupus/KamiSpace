@@ -8,15 +8,16 @@ import { timeAgo } from '../lib/util.js';
 import { purgePage, restorePage } from './actions.js';
 import { pagePath } from './router.js';
 import { on } from './store.js';
+import { plural, t } from '../lib/i18n.js';
 
 export function mountTrash({ container, topbar }) {
   document.title = 'Recycle bin · KamiSpace';
-  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, 'Recycle bin')));
+  replace(topbar, h('nav', { class: 'breadcrumbs' }, h('span', { class: 'crumb' }, t('Recycle bin'))));
   const list = h('div');
   const emptyButton = h(
     'button',
     { class: 'button button-small', type: 'button', hidden: true },
-    'Empty recycle bin',
+    t('Empty recycle bin'),
   );
   let destroyed = false;
 
@@ -25,11 +26,11 @@ export function mountTrash({ container, topbar }) {
     h(
       'div',
       { class: 'listing' },
-      h('div', { class: 'listing-head' }, h('h1', null, 'Recycle bin'), emptyButton),
+      h('div', { class: 'listing-head' }, h('h1', null, t('Recycle bin')), emptyButton),
       h(
         'p',
         { class: 'settings-desc' },
-        'Deleted pages stay here, with their sub-pages and files, until you delete them permanently.',
+        t('Deleted pages stay here, with their sub-pages and files, until you delete them permanently.'),
       ),
       list,
     ),
@@ -52,8 +53,8 @@ export function mountTrash({ container, topbar }) {
           'div',
           { class: 'empty' },
           icon('trash-2', 28),
-          h('div', { class: 'empty-title' }, 'The recycle bin is empty'),
-          h('div', null, 'Pages you delete will show up here.'),
+          h('div', { class: 'empty-title' }, t('The recycle bin is empty')),
+          h('div', null, t('Pages you delete will show up here.')),
         ),
       );
       return;
@@ -68,12 +69,12 @@ export function mountTrash({ container, topbar }) {
           h(
             'a',
             { class: 'list-main', href: pagePath(item.id), dataset: { link: '' } },
-            h('div', { class: 'list-title' }, item.title || 'Untitled'),
+            h('div', { class: 'list-title' }, item.title || t('Untitled')),
             h(
               'div',
               { class: 'list-sub' },
               [
-                `Deleted ${timeAgo(item.deleted_at)}`,
+                t('Deleted {when}', { when: timeAgo(item.deleted_at) }),
                 item.deleted_by_name ? `by ${item.deleted_by_name}` : null,
                 item.workspace_name && item.workspace_name !== 'Personal' ? item.workspace_name : null,
                 item.nested_count
@@ -91,7 +92,7 @@ export function mountTrash({ container, topbar }) {
               'button',
               { class: 'button button-small', type: 'button', onclick: () => restorePage(item.id) },
               icon('restore', 14),
-              'Restore',
+              t('Restore'),
             ),
             item.can_purge
               ? h(
@@ -99,8 +100,8 @@ export function mountTrash({ container, topbar }) {
                   {
                     class: 'icon-button',
                     type: 'button',
-                    title: 'Delete permanently',
-                    'aria-label': `Delete ${item.title || 'Untitled'} permanently`,
+                    title: t('Delete permanently'),
+                    'aria-label': t('Delete {name} permanently', { name: item.title || t('Untitled') }),
                     onclick: () => purgePage(item.id, item.title),
                   },
                   icon('trash-2', 15),
@@ -114,15 +115,15 @@ export function mountTrash({ container, topbar }) {
 
   emptyButton.addEventListener('click', async () => {
     const confirmed = await confirmDialog({
-      title: 'Empty the recycle bin?',
-      message: 'Every page in the recycle bin that you own will be deleted permanently, including versions and files. This cannot be undone.',
-      confirmLabel: 'Delete everything',
+      title: t('Empty the recycle bin?'),
+      message: t('Every page in the recycle bin that you own will be deleted permanently, including versions and files. This cannot be undone.'),
+      confirmLabel: t('Delete everything'),
       danger: true,
     });
     if (!confirmed) return;
     try {
       const result = await api.delete('/api/trash');
-      toast(`${result.purged} page${result.purged === 1 ? '' : 's'} deleted permanently`);
+      toast(plural(result.purged, '{count} page deleted permanently', '{count} pages deleted permanently'));
       load();
     } catch (error) {
       toastError(error);

@@ -69,7 +69,6 @@ test.describe('Page rhythm', () => {
     const titleBefore = await px(page.locator('.page-title'), 'fontSize');
     await page.getByRole('button', { name: 'Page menu' }).last().click();
     await page.locator('.menu-item', { hasText: 'Appearance & layout' }).click();
-    await page.getByRole('menuitem', { name: /Text size/ }).click();
     const slider = page.locator('.text-size-slider');
     await expect(slider).toHaveValue('16');
     await slider.fill('22');
@@ -87,8 +86,7 @@ test.describe('Page rhythm', () => {
     expect(await px(editor(page), 'fontSize')).toBe(22);
     await page.getByRole('button', { name: 'Page menu' }).last().click();
     await page.locator('.menu-item', { hasText: 'Appearance & layout' }).click();
-    await expect(page.getByRole('menuitem', { name: /Text size/ })).toContainText('22 px');
-    await page.getByRole('menuitem', { name: /Text size/ }).click();
+    await expect(page.locator('.text-size-value')).toHaveText('22 px');
     await page.locator('.text-size-presets').getByRole('button', { name: 'Default' }).click();
     expect(await px(editor(page), 'fontSize')).toBe(16);
   });

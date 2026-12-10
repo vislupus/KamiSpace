@@ -22,6 +22,7 @@ import {
   sameKind,
 } from '../block-ops.js';
 import { CONVERTIBLE_BLOCKS, applyBlockAt } from '../blocks.js';
+import { t } from '../../lib/i18n.js';
 
 const HANDLE_HEIGHT = 24;
 const HANDLE_WIDTH = 46;
@@ -67,8 +68,8 @@ class BlockHandleView {
       {
         class: 'block-button block-add',
         type: 'button',
-        title: 'Click to add below\nAlt-click to add above',
-        'aria-label': 'Add block',
+        title: t('Click to add below\nAlt-click to add above'),
+        'aria-label': t('Add block'),
       },
       icon('plus', 16),
     );
@@ -78,8 +79,8 @@ class BlockHandleView {
         class: 'block-button block-grip',
         type: 'button',
         draggable: true,
-        title: 'Drag to move\nClick to open menu',
-        'aria-label': 'Block options',
+        title: t('Drag to move\nClick to open menu'),
+        'aria-label': t('Block options'),
         'aria-haspopup': 'menu',
       },
       icon('grip', 16),
@@ -367,7 +368,7 @@ class BlockHandleView {
 
     const turnInto = kind
       ? {
-          label: 'Turn into',
+          label: t('Turn into'),
           icon: 'refresh',
           submenu: CONVERTIBLE_BLOCKS.map((block) => ({
             label: block.title,
@@ -393,12 +394,12 @@ class BlockHandleView {
       ? [
           { separator: true },
           {
-            label: 'Add a column',
+            label: t('Add a column'),
             icon: 'column-add',
             disabled: layout.node.childCount >= 5,
             onSelect: inColumns('addColumn'),
           },
-          { label: 'Remove columns (keep content)', icon: 'rows', onSelect: inColumns('unsetColumns') },
+          { label: t('Remove columns (keep content)'), icon: 'rows', onSelect: inColumns('unsetColumns') },
         ]
       : [];
 
@@ -418,20 +419,20 @@ class BlockHandleView {
       items: [
         turnInto,
         {
-          label: 'Duplicate',
+          label: t('Duplicate'),
           icon: 'copy',
           hint: kbd('Mod+D'),
           onSelect: () => duplicateBlock(editor, pos),
         },
         {
-          label: 'Move up',
+          label: t('Move up'),
           icon: 'arrow-up',
           hint: kbd('Alt+Shift+↑'),
           disabled: index === 0,
           onSelect: () => moveNode(editor, pos, -1),
         },
         {
-          label: 'Move down',
+          label: t('Move down'),
           icon: 'arrow-down',
           hint: kbd('Alt+Shift+↓'),
           disabled: index >= count - 1,
@@ -440,7 +441,7 @@ class BlockHandleView {
         ...columnItems,
         { separator: true },
         {
-          label: 'Delete',
+          label: t('Delete'),
           icon: 'trash-2',
           danger: true,
           hint: 'Del',

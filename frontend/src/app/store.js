@@ -1,5 +1,9 @@
 // Client-side state shared by the views: the signed-in user and the page tree.
 import { api, setCsrfToken } from '../lib/api.js';
+import { setDateStyle } from '../lib/bgcalendar.js';
+import { MONTHS } from '../lib/names.js';
+import { setNumberStyle } from '../lib/format.js';
+import { language, t } from '../lib/i18n.js';
 
 const listeners = new Map();
 
@@ -54,9 +58,17 @@ function applyTree(data) {
   store.openTasks = data.open_tasks;
 }
 
+/** The person's way of writing dates and numbers, used by everything that shows them. */
+export function applyPrefs(prefs = {}) {
+  setNumberStyle(prefs);
+  // Inside a date Bulgarian writes the month with a small letter: 23 ноември 2026.
+  setDateStyle(prefs.date_style, language === 'bg' ? MONTHS.map((name) => name.toLowerCase()) : MONTHS);
+}
+
 export async function loadBootstrap() {
   const data = await api.get('/api/bootstrap');
   store.user = data.user;
+  applyPrefs(data.user.prefs);
   store.limits = data.limits;
   setCsrfToken(data.csrf_token);
   applyTree(data);
@@ -73,7 +85,7 @@ export function getPage(id) {
 }
 
 export function pageTitle(page) {
-  return page?.title || 'Untitled';
+  return page?.title || t('Untitled');
 }
 
 function byPosition(a, b) {

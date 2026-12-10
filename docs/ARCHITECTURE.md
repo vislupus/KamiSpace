@@ -55,7 +55,7 @@ compressed.
 
 `users`, `sessions`, `invites`, `login_attempts`, `settings`, `workspaces`,
 `workspace_members`, `pages`, `page_permissions`, `page_versions`,
-`attachments`, `page_attachments`, `tasks`, `favorites`, `page_visits`,
+`comments`, `attachments`, `page_attachments`, `tasks`, `favorites`, `page_visits`,
 `audit_events`,
 plus the FTS5 table `pages_fts`. The schema is created by Alembic
 (`migrations/`); a test fails if models and migrations drift apart.
@@ -94,6 +94,17 @@ plus the FTS5 table `pages_fts`. The schema is created by Alembic
   never calculates or stores formula values. The colour of a row is kept next
   to its values under a key no property can have (`$color`); the colour of a
   database is part of its schema. Neither needed a migration.
+  A *relation* stores the ids of rows of another database (or of its own);
+  the server keeps only ids of rows that exist, and the detail of a database
+  carries a `related` map with the title, icon and values of the linked rows
+  the user may see — rows the user may not open are left out, so a relation
+  never shows what is not shared. A *rollup* stores which relation, which
+  property and which aggregate; like a formula it is calculated in the
+  browser. Views are `table`, `board`, `gallery`, `feed` and `form`; a form
+  view lists its questions, and `POST /api/databases/{id}/forms/{view}`
+  checks the answer against them and creates the row with the rights of a
+  viewer of the database (only the asked properties can be set). Conditional
+  colours are part of a view (`colors`: property, condition, colour, scope).
   The table keeps one DOM line per row: a change redraws that line (and the
   totals), not the table, and a new row does not fetch the page tree again.
 - **Calendar.** `frontend/src/lib/bgcalendar.js` is the single place for date
@@ -105,6 +116,16 @@ plus the FTS5 table `pages_fts`. The schema is created by Alembic
   Sofia — so nothing depends on the time zone of the browser or the server.
   `GET /api/calendar?start&end` returns the dated rows of the databases the
   user may see and their due tasks; holidays never touch the server.
+- **Comments** belong to a page (`comments`): a discussion is the comments
+  with the same `thread`; `kind` says whether it is about a passage (the
+  passage carries a `comment` mark with the thread id in the document, and the
+  table keeps the quoted text) or about the page. Reading needs view access,
+  writing needs edit access; only the author edits or deletes a comment.
+  Deleting an account keeps its comments with no author.
+- **Preferences** of a person (`users.prefs`, JSON): language, date style,
+  thousands and decimal signs. The server checks every value. The language is
+  written into `<html lang>` of the app shell (and a cookie, so the sign-in
+  page knows it too).
 - **Page links** store the id of the page they point to. Titles and icons are
   looked up when a link is shown, so links never go stale and a reader only
   ever sees the titles of pages they may open. Creating a sub-page appends a
@@ -237,6 +258,18 @@ The built bundle is committed so that installing KamiSpace needs only uv.
 
 Node and mark names are shared with the server's allow-list
 (`app/services/document.py`); adding a block type means updating both.
+
+### Language
+
+The English text is in the code, passed through `t()` from
+`frontend/src/lib/i18n.js`: `t('Delete')`, `t('{count} rows', { count })`,
+`plural(n, one, many)`. Other languages are tables from the English text to
+theirs (`frontend/src/data/bg.js`); a text missing there stays English. The
+language is read once from `<html lang>` when the bundle loads, so changing it
+reloads the page. Dates and numbers are written by `lib/bgcalendar.js` and
+`lib/format.js` in the style the person chose; month and weekday names come
+translated from `lib/names.js`. `frontend/tests/format.test.js` checks that
+every Bulgarian text keeps the `{placeholders}` of the English one.
 
 ### State and saving
 

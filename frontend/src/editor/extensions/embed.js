@@ -3,6 +3,7 @@ import { Node, createAtomBlockMarkdownSpec, mergeAttributes } from '@tiptap/core
 import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { askForUrl, insertBlockNode } from '../url-prompt.js';
+import { t } from '../../lib/i18n.js';
 
 /** Known video sites have dedicated player addresses. */
 export function embedTarget(url) {
@@ -83,8 +84,8 @@ export const Embed = Node.create({
             href: url,
             target: '_blank',
             rel: 'noopener noreferrer nofollow',
-            title: 'Open in a new tab',
-            'aria-label': 'Open in a new tab',
+            title: t('Open in a new tab'),
+            'aria-label': t('Open in a new tab'),
           },
           icon('external', 14),
         ),
@@ -104,7 +105,7 @@ export const Embed = Node.create({
         dom.append(frame, bar);
       } else {
         dom.append(
-          h('div', { class: 'embed-blocked' }, 'Only https pages can be embedded.'),
+          h('div', { class: 'embed-blocked' }, t('Only https pages can be embedded.')),
           bar,
         );
       }
@@ -133,9 +134,9 @@ export const Embed = Node.create({
 
 export async function promptForEmbed(editor) {
   const url = await askForUrl(editor, {
-    placeholder: 'Paste a web address to embed…',
-    button: 'Embed',
-    hint: 'Works for pages that allow embedding, YouTube and Vimeo.',
+    placeholder: t('Paste a web address to embed…'),
+    button: t('Embed'),
+    hint: t('Works for pages that allow embedding, YouTube and Vimeo.'),
   });
   if (url) editor.commands.insertEmbed(url);
 }

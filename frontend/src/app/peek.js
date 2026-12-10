@@ -8,6 +8,7 @@ import { isModalOpen } from '../lib/modal.js';
 import { hasOpenPopover } from '../lib/popover.js';
 import { navigate, pagePath } from './router.js';
 import { emit, getPage, on } from './store.js';
+import { t } from '../lib/i18n.js';
 
 let config = null; // { shell, host, mount } — given once by the shell
 let current = null; // { pageId, panel, view, controller }
@@ -61,13 +62,13 @@ export async function openPeek(pageId) {
   const body = h('div', { class: 'peek-body' });
   const panel = h(
     'aside',
-    { class: 'peek', 'aria-label': 'Page preview' },
+    { class: 'peek', 'aria-label': t('Page preview') },
     h(
       'div',
       { class: 'peek-bar' },
       h(
         'button',
-        { class: 'icon-button', type: 'button', title: 'Close (Esc)', 'aria-label': 'Close side peek', onclick: () => closePeek() },
+        { class: 'icon-button', type: 'button', title: t('Close (Esc)'), 'aria-label': t('Close side peek'), onclick: () => closePeek() },
         icon('chevrons-right', 16),
       ),
       h(
@@ -75,8 +76,8 @@ export async function openPeek(pageId) {
         {
           class: 'icon-button',
           type: 'button',
-          title: 'Open as a full page',
-          'aria-label': 'Open as a full page',
+          title: t('Open as a full page'),
+          'aria-label': t('Open as a full page'),
           onclick: async () => {
             await closePeek();
             navigate(pagePath(pageId));

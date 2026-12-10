@@ -25,6 +25,7 @@ import yaml from 'highlight.js/lib/languages/yaml';
 import { copyText } from '../../lib/clipboard.js';
 import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
+import { t } from '../../lib/i18n.js';
 
 const LANGUAGES = [
   ['bash', 'Bash', bash],
@@ -85,8 +86,8 @@ export const CodeBlock = CodeBlockLowlight.extend({
 
       const select = h(
         'select',
-        { class: 'code-language', 'aria-label': 'Language', contentEditable: 'false' },
-        h('option', { value: '' }, 'Plain text'),
+        { class: 'code-language', 'aria-label': t('Language'), contentEditable: 'false' },
+        h('option', { value: '' }, t('Plain text')),
         LANGUAGES.map(([id, label]) => h('option', { value: id }, label)),
       );
       const copy = h(
@@ -94,8 +95,8 @@ export const CodeBlock = CodeBlockLowlight.extend({
         {
           class: 'icon-button code-copy',
           type: 'button',
-          title: 'Copy code',
-          'aria-label': 'Copy code',
+          title: t('Copy code'),
+          'aria-label': t('Copy code'),
           contentEditable: 'false',
         },
         icon('copy', 14),
