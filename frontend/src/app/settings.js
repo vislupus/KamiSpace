@@ -9,7 +9,10 @@ import { confirmDialog, openModal, promptDialog } from '../lib/modal.js';
 import { getThemeChoice, setThemeChoice } from '../lib/theme.js';
 import { toast, toastError } from '../lib/toast.js';
 import { debounce, formatBytes, formatDate, timeAgo } from '../lib/util.js';
-import { refreshTree, store } from './store.js';
+import { formatDate as formatDay } from '../lib/bgcalendar.js';
+import { formatNumber } from '../lib/format.js';
+import { LANGUAGES, language, t } from '../lib/i18n.js';
+import { applyPrefs, emit, refreshTree, store } from './store.js';
 
 function field(label, attributes = {}) {
   const input = h('input', { class: 'input', ...attributes });
@@ -216,6 +219,113 @@ function appearancePane(pane) {
     h('p', { class: 'settings-desc' }, 'Choose how KamiSpace looks on this device.'),
     group,
   );
+}
+
+// -- Language, dates and numbers -----------------------------------------------
+
+function languagePane(pane) {
+  const prefs = { ...store.user.prefs };
+  const error = formError();
+
+  async function save(changes) {
+    const saved = await guarded(() => api.patch('/api/account/prefs', changes), error);
+    if (!saved) return false;
+    Object.assign(prefs, saved);
+    store.user.prefs = saved;
+    applyPrefs(saved);
+    // Whatever is on the screen shows dates and numbers the new way.
+    emit('prefs');
+    return true;
+  }
+
+  function choice(label, name, options) {
+    const group = h('div', { class: 'segmented', role: 'group', 'aria-label': label });
+    const draw = () =>
+      replace(
+        group,
+        options.map(([value, text]) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': String(prefs[name] === value),
+              dataset: { value },
+              onclick: async () => {
+                if (prefs[name] === value) return;
+                const changes = { [name]: value };
+                // One sign cannot mean both things: the other one moves out of the way.
+                if (name === 'decimal' && prefs.thousands === value) changes.thousands = 'space';
+                if (name === 'thousands' && prefs.decimal === value) changes.decimal = value === 'comma' ? 'dot' : 'comma';
+                if (await save(changes)) render();
+              },
+            },
+            text,
+          ),
+        ),
+      );
+    draw();
+    return h('div', { class: 'settings-choice', dataset: { pref: name } }, h('div', { class: 'field-label' }, label), group);
+  }
+
+  const languageGroup = h('div', { class: 'segmented', role: 'group', 'aria-label': t('Language') });
+  replace(
+    languageGroup,
+    LANGUAGES.map(([value, name]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          'aria-pressed': String(language === value),
+          dataset: { value },
+          onclick: async () => {
+            if (language === value) return;
+            // Every text on the screen changes: the page is loaded again.
+            if (await save({ language: value })) location.reload();
+          },
+        },
+        name,
+      ),
+    ),
+  );
+
+  function render() {
+    const style = { thousands: prefs.thousands, decimal: prefs.decimal };
+    const sample = (value) => formatNumber(value, { style });
+    replace(
+      pane,
+      h('h3', null, t('Language')),
+      h('p', { class: 'settings-desc' }, t('The language of menus, buttons and messages. What you write stays as you wrote it.')),
+      languageGroup,
+      h('h3', null, t('Dates')),
+      h('p', { class: 'settings-desc' }, t('How dates are written everywhere: in tables, the calendar, tasks and history.')),
+      choice(t('Format'), 'date_style', [
+        ['dots', '24.12.2026'],
+        ['slashes', '24/12/2026'],
+        ['words', t('24 December 2026')],
+      ]),
+      h('div', { class: 'settings-sample', dataset: { sample: 'date' } }, t('Example: {value}', { value: formatDay('2026-12-24') })),
+      h('h3', null, t('Numbers')),
+      h('p', { class: 'settings-desc' }, t('With a space, digits are grouped from 10 000 on (9999 stays as it is).')),
+      choice(t('Thousands'), 'thousands', [
+        ['space', t('Space')],
+        ['comma', t('Comma')],
+        ['dot', t('Dot')],
+        ['none', t('Nothing')],
+      ]),
+      choice(t('Decimals'), 'decimal', [
+        ['comma', t('Comma')],
+        ['dot', t('Dot')],
+      ]),
+      h(
+        'div',
+        { class: 'settings-sample', dataset: { sample: 'number' } },
+        t('Example: {value}', { value: [9999, 10000, 1234567.89].map(sample).join('   ·   ') }),
+      ),
+      error,
+      h('p', { class: 'field-hint', style: 'margin-top: 14px' }, t('These choices are yours alone; other people keep their own.')),
+    );
+  }
+  render();
 }
 
 // -- Workspaces --------------------------------------------------------------
@@ -584,6 +694,79 @@ function usersPane(pane) {
       const ok = await guarded(() => api.post(`/api/admin/users/${user.id}/password`, { password }));
       if (ok) toast('Password updated', { type: 'success' });
     };
+    // Deleting cannot be undone: what goes with the account is said first,
+    // and the name has to be typed.
+    const deleteAccount = async () => {
+      const plan = await guarded(() => api.get(`/api/admin/users/${user.id}/deletion`));
+      if (!plan) return;
+      const typed = h('input', {
+        class: 'input',
+        type: 'text',
+        autocomplete: 'off',
+        spellcheck: false,
+        'aria-label': t('Username of the account to delete'),
+        'data-1p-ignore': 'true',
+        'data-lpignore': 'true',
+      });
+      const confirm = h('button', { class: 'button button-danger', type: 'submit', disabled: true }, t('Delete for good'));
+      const error = formError();
+      typed.addEventListener('input', () => {
+        confirm.disabled = typed.value.trim().toLowerCase() !== user.username;
+      });
+      const modal = openModal({
+        title: t('Delete the account “{name}”?', { name: user.username }),
+        className: 'modal-small',
+        content: h(
+          'form',
+          {
+            class: 'form',
+            onsubmit: async (event) => {
+              event.preventDefault();
+              if (confirm.disabled) return;
+              confirm.disabled = true;
+              const done = await guarded(() => api.delete(`/api/admin/users/${user.id}`), error);
+              if (!done) {
+                confirm.disabled = false;
+                return;
+              }
+              modal.close();
+              toast(t('The account “{name}” was deleted', { name: user.username }), { type: 'success' });
+              await refreshTree();
+              load();
+            },
+          },
+          h(
+            'ul',
+            { class: 'modal-list' },
+            h('li', null, t('The account can no longer sign in, and its name becomes free.')),
+            h(
+              'li',
+              null,
+              plan.pages
+                ? t('Its private pages are deleted with their files: {count}.', { count: plan.pages })
+                : t('It has no private pages.'),
+            ),
+            plan.spaces_removed.length
+              ? h('li', null, t('Team spaces nobody else is in are deleted: {names}.', { names: plan.spaces_removed.join(', ') }))
+              : null,
+            plan.spaces_handed_over.map((space) =>
+              h('li', null, t('“{space}” gets a new owner: {name}.', { space: space.name, name: space.to })),
+            ),
+            h('li', null, t('What it wrote in team spaces and on pages shared with it stays.')),
+          ),
+          h('p', { class: 'field-hint' }, t('A copy of the database is kept before anything is deleted (python -m app snapshots). To only close the account, deactivate it instead.')),
+          h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('Type the username to confirm')), typed),
+          error,
+          h(
+            'div',
+            { class: 'modal-actions' },
+            h('button', { class: 'button', type: 'button', onclick: () => modal.close() }, t('Cancel')),
+            confirm,
+          ),
+        ),
+      });
+      typed.focus();
+    };
     const button = h(
       'button',
       {
@@ -627,6 +810,9 @@ function usersPane(pane) {
                 onSelect: () => patch({ is_active: false }),
               }
             : { label: 'Reactivate account', icon: 'check', onSelect: () => patch({ is_active: true }) },
+          user.id === store.user.id
+            ? null
+            : { label: t('Delete account…'), icon: 'trash-2', danger: true, onSelect: deleteAccount },
         ],
       });
     });
@@ -889,6 +1075,7 @@ export function openSettings(initial = 'account') {
   const sections = [
     { id: 'account', label: 'My account', icon: 'user', render: accountPane },
     { id: 'appearance', label: 'Appearance', icon: 'sun', render: appearancePane },
+    { id: 'language', label: 'Language & formats', icon: 'languages', render: languagePane },
     { id: 'workspaces', label: 'Workspaces', icon: 'building', render: workspacesPane },
   ];
   if (store.user.is_admin) {

@@ -8,6 +8,8 @@ import { openPopover, positionElement } from '../../lib/popover.js';
 import { CONVERTIBLE_BLOCKS, applyBlock, currentBlockLabel, isBlockActive } from '../blocks.js';
 import { COLORS } from './colors.js';
 import { openLinkEditor } from './link-editor.js';
+import { appContext } from './app-context.js';
+import { t } from '../../lib/i18n.js';
 
 const MARKS = [
   { name: 'bold', icon: 'bold', title: `Bold (${kbd('Mod+B')})`, run: (c) => c.toggleBold() },
@@ -89,6 +91,24 @@ class BubbleToolbarView {
       editor.chain().focus().setInlineEquation().run();
     });
 
+    const startComment = appContext(editor).startComment;
+    this.commentButton = startComment
+      ? h(
+          'button',
+          {
+            class: 'bubble-button bubble-comment',
+            type: 'button',
+            title: `${t('Comment')} (${kbd('Mod+Shift+M')})`,
+            'aria-label': t('Comment'),
+          },
+          icon('comment', 15),
+        )
+      : null;
+    this.commentButton?.addEventListener('click', () => {
+      this.hide();
+      startComment();
+    });
+
     this.el = h(
       'div',
       { class: 'popover bubble-toolbar', role: 'toolbar', 'aria-label': 'Formatting' },
@@ -99,6 +119,8 @@ class BubbleToolbarView {
       h('span', { class: 'bubble-separator' }),
       this.linkButton,
       this.equationButton,
+      this.commentButton ? h('span', { class: 'bubble-separator' }) : null,
+      this.commentButton,
     );
     this.el.hidden = true;
     // Keep the text selection when pressing toolbar buttons.

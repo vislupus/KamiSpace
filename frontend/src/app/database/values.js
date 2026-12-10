@@ -4,6 +4,7 @@
 import { addDays, formatDateTime, now, parseTime } from '../../lib/bgcalendar.js';
 import { createMonthPicker, dateInput, timeInput } from '../../lib/datepicker.js';
 import { h } from '../../lib/dom.js';
+import { decimalMark, formatNumber, parseNumber } from '../../lib/format.js';
 import { FormulaError, dateValue, evaluate, isDate, sameName, toText } from '../../lib/formula.js';
 import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
@@ -68,9 +69,6 @@ export function isEmpty(value) {
 /** "23.11.2026", or "23.11.2026 14:30" for a date with a time. */
 export const formatDate = formatDateTime;
 
-function formatNumber(value) {
-  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 6 });
-}
 
 // -- formulas ---------------------------------------------------------------------
 
@@ -287,7 +285,8 @@ function editInline(prop, value, anchor, onChange, onTab = null) {
     type: multiline ? null : 'text',
     inputMode: prop.type === 'number' ? 'decimal' : null,
     rows: multiline ? 1 : null,
-    value: value ?? '',
+    // A number is typed the way it is shown: with the person's decimal sign.
+    value: prop.type === 'number' && value !== null && value !== undefined ? String(value).replace('.', decimalMark()) : (value ?? ''),
     placeholder: prop.type === 'url' ? 'https://…' : '',
     'aria-label': prop.name,
     spellcheck: prop.type === 'text',
@@ -310,8 +309,8 @@ function editInline(prop, value, anchor, onChange, onTab = null) {
       if (cancelled) return;
       let next = input.value.trim();
       if (prop.type === 'number') {
-        const parsed = Number(next.replace(',', '.').replace(/%$/, ''));
-        next = next === '' || Number.isNaN(parsed) ? null : parsed;
+        const parsed = parseNumber(next.replace(/%$/, ''));
+        next = next === '' || parsed === null ? null : parsed;
       } else if (prop.type === 'url' && next && !/^[a-z][a-z0-9+.-]*:|^\//i.test(next)) {
         next = `https://${next}`;
       }
@@ -1108,7 +1107,7 @@ export function matchesFilter(row, prop, rule) {
   switch (prop.type) {
     case 'formula': {
       if (isEmpty(value)) return rule.op === 'is_not';
-      const target = Number(String(wanted).replace(',', '.'));
+      const target = typeof wanted === 'number' ? wanted : (parseNumber(wanted) ?? NaN);
       if (typeof value === 'number' && Number.isFinite(target)) {
         if (rule.op === 'gt') return value > target;
         if (rule.op === 'lt') return value < target;

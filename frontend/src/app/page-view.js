@@ -18,6 +18,7 @@ import {
   toggleFavorite,
   trashPage,
 } from './actions.js';
+import { mountComments } from './comments.js';
 import { attachCrumbMenu, closeCrumbMenu } from './crumb-menu.js';
 import { mountDatabase } from './database/index.js';
 import { ADDABLE_TYPES, TYPES, bindSchema, editValue, newId, renderValue, valueOf } from './database/values.js';
@@ -26,6 +27,10 @@ import { downloadText, importMarkdown } from './import.js';
 import { splitTitlePaste } from '../editor/markdown-paste.js';
 import { navigate, pagePath } from './router.js';
 import { DocSaver } from './saver.js';
+import { mountToc } from './toc.js';
+import { t } from '../lib/i18n.js';
+import { isModalOpen } from '../lib/modal.js';
+import { modKey } from '../lib/dom.js';
 import {
   emit,
   getPage,
@@ -77,6 +82,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   let editor = null;
   let saver = null;
   let page = null;
+  let comments = null;
+  let toc = null;
 
   const loadingTimer = setTimeout(() => {
     if (!page) replace(container, h('div', { class: 'page-loading' }, h('div', { class: 'boot-mark' })));
@@ -218,44 +225,23 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   }
 
   moreButton.addEventListener('click', () => {
-    const fonts = [
-      ['default', 'Default'],
-      ['serif', 'Serif'],
-      ['mono', 'Mono'],
-    ];
     openMenu({
       anchor: moreButton,
       placement: 'bottom-end',
       items: [
-        { label: 'Copy link', icon: 'link', onSelect: () => copyPageLink(page.id) },
+        { label: 'Copy link', icon: 'link', hint: kbd('Mod+Alt+L'), onSelect: () => copyPageLink(page.id) },
         { label: 'Copy page contents', icon: 'clipboard-copy', onSelect: copyContents },
         { label: 'Duplicate', icon: 'copy', onSelect: () => duplicatePage(page.id) },
-        editable ? { label: 'Move to…', icon: 'move', onSelect: () => shell.openMove(page.id) } : null,
+        editable
+          ? { label: 'Move to…', icon: 'move', hint: kbd('Mod+Shift+P'), onSelect: () => shell.openMove(page.id) }
+          : null,
         { separator: true },
         canChange
           ? {
               label: 'Appearance & layout',
               icon: 'text',
               disabled: locked,
-              submenu: [
-                { heading: 'Font' },
-                ...fonts.map(([value, label]) => ({
-                  label,
-                  checked: page.font === value,
-                  onSelect: () => setMeta({ font: value }),
-                })),
-                { separator: true },
-                {
-                  label: 'Text size…',
-                  hint: `${page.text_size} px`,
-                  onSelect: openTextSize,
-                },
-                {
-                  label: 'Full width',
-                  checked: page.full_width,
-                  onSelect: () => setMeta({ full_width: !page.full_width }),
-                },
-              ],
+              onSelect: openAppearance,
             }
           : null,
         canChange
@@ -297,6 +283,31 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     });
   });
 
+  const linkButton = h(
+    'button',
+    {
+      class: 'icon-button',
+      type: 'button',
+      title: `${t('Copy link')} (${kbd('Mod+Alt+L')})`,
+      'aria-label': t('Copy link'),
+      onclick: () => copyPageLink(page.id),
+    },
+    icon('link', 16),
+  );
+  const commentsCount = h('span', { class: 'topbar-count', hidden: true });
+  const commentsButton = h(
+    'button',
+    {
+      class: 'icon-button comments-button',
+      type: 'button',
+      title: t('Comments'),
+      'aria-label': t('Comments'),
+      onclick: () => comments?.openPanel(commentsButton),
+    },
+    icon('comment', 16),
+    commentsCount,
+  );
+
   replace(
     topbar,
     crumbs,
@@ -330,6 +341,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
             },
             'Share',
           ),
+      trashed ? null : linkButton,
+      trashed ? null : commentsButton,
       trashed ? null : star,
       h(
         'button',
@@ -374,7 +387,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
   const editorMount = h('div', { class: 'editor' });
   const head = h('div', { class: 'page-head' }, iconSlot, headActions, title);
   const rowProps = h('div', { class: 'row-props', hidden: true });
-  const article = h('article', { class: 'page' }, head, rowProps, banners, editorMount);
+  const discussion = h('div', { class: 'page-comments', hidden: true });
+  const article = h('article', { class: 'page' }, head, rowProps, discussion, banners, editorMount);
   const isDatabase = page.kind === 'database';
   let databaseView = null;
 
@@ -487,6 +501,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         'font',
         'text_size',
         'full_width',
+        'show_toc',
         'locked',
       ]) {
         page[key] = result[key];
@@ -506,6 +521,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     article.classList.toggle('font-mono', page.font === 'mono');
     applyTextSize(page.text_size);
     article.classList.toggle('is-wide', Boolean(page.full_width));
+    toc?.setShown(page.show_toc);
   }
 
   function applyTextSize(size) {
@@ -515,10 +531,42 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     resizeTitle();
   }
 
-  /** How big ordinary text is on this page; headings and the title follow. */
-  function openTextSize() {
+  /**
+   * Font, text size and layout of this page, the way Notion lays them out:
+   * three samples of the fonts, then the switches.
+   */
+  function openAppearance() {
     const original = page.text_size;
     let chosen = original;
+    const fonts = [
+      ['default', t('Default')],
+      ['serif', t('Serif')],
+      ['mono', t('Mono')],
+    ];
+    const fontTiles = h('div', { class: 'font-tiles', role: 'group', 'aria-label': t('Font style') });
+    const drawFonts = () =>
+      replace(
+        fontTiles,
+        fonts.map(([value, label]) =>
+          h(
+            'button',
+            {
+              class: `font-tile font-${value}${page.font === value ? ' is-on' : ''}`,
+              type: 'button',
+              'aria-pressed': String(page.font === value),
+              dataset: { font: value },
+              onclick: async () => {
+                await setMeta({ font: value });
+                drawFonts();
+              },
+            },
+            h('span', { class: 'font-tile-sample' }, 'Ag'),
+            h('span', { class: 'font-tile-name' }, label),
+          ),
+        ),
+      );
+    drawFonts();
+
     const slider = h('input', {
       type: 'range',
       min: 12,
@@ -526,7 +574,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       step: 1,
       value: original,
       class: 'text-size-slider',
-      'aria-label': 'Text size',
+      'aria-label': t('Text size'),
     });
     const label = h('span', { class: 'text-size-value' }, `${original} px`);
     const preview = (size) => {
@@ -542,11 +590,11 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       'div',
       { class: 'text-size-presets' },
       [
-        ['Small', 14],
-        ['Default', 16],
-        ['Large', 18],
-        ['Larger', 20],
-        ['Huge', 24],
+        [t('Small'), 14],
+        [t('Default'), 16],
+        [t('Large'), 18],
+        [t('Larger'), 20],
+        [t('Huge'), 24],
       ].map(([name, size]) =>
         h(
           'button',
@@ -561,24 +609,50 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       ),
     );
     slider.addEventListener('input', () => preview(Number(slider.value)));
+
+    const switchRow = (iconName, text, field) => {
+      const row = h(
+        'button',
+        {
+          class: 'switch-row',
+          type: 'button',
+          role: 'switch',
+          'aria-checked': String(Boolean(page[field])),
+          dataset: { field },
+          onclick: async () => {
+            await setMeta({ [field]: !page[field] });
+            row.setAttribute('aria-checked', String(Boolean(page[field])));
+          },
+        },
+        icon(iconName, 16),
+        h('span', { class: 'switch-label' }, text),
+        h('span', { class: 'switch', 'aria-hidden': 'true' }),
+      );
+      return row;
+    };
+
     openPopover({
       anchor: moreButton,
       placement: 'bottom-end',
-      className: 'text-size-popover',
+      className: 'appearance-popover',
       content: h(
         'div',
-        { class: 'text-size' },
-        h('div', { class: 'text-size-head' }, h('span', null, 'Text size'), label),
+        { class: 'appearance' },
+        h('div', { class: 'appearance-heading' }, t('Font style')),
+        fontTiles,
+        h('div', { class: 'appearance-heading text-size-head' }, h('span', null, t('Text size')), label),
         slider,
         presets,
-        h('div', { class: 'field-hint' }, 'Applies to this page, for everyone who opens it.'),
+        h('div', { class: 'appearance-heading' }, t('Layout')),
+        switchRow('width', t('Full width'), 'full_width'),
+        isDatabase ? null : switchRow('toc', t('Table of contents'), 'show_toc'),
+        h('div', { class: 'field-hint' }, t('Applies to this page, for everyone who opens it.')),
       ),
       onClose: async () => {
         if (chosen === original || destroyed) return;
         if (!(await saveMeta({ text_size: chosen }))) applyTextSize(page.text_size);
       },
     });
-    slider.focus();
   }
 
   /** Drag the cover up or down to choose which part of the picture shows. */
@@ -740,6 +814,14 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     replace(
       headActions,
       editable && !page.icon ? addIcon : null,
+      comments?.canComment() && !comments.hasPageDiscussion()
+        ? h(
+            'button',
+            { class: 'button button-ghost button-small', type: 'button', onclick: () => comments.startPageComment() },
+            icon('comment', 14),
+            t('Add comment'),
+          )
+        : null,
       editable && !hasCover
         ? h(
             'button',
@@ -918,6 +1000,7 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         return null;
       }
     },
+    startComment: () => comments?.startInline(),
     currentUserId: store.user?.id ?? null,
     // The person a task is assigned to may tick it, also on a read-only page.
     toggleTask: async (taskKey, checked) => {
@@ -943,13 +1026,55 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     context,
     limits: store.limits,
     upload: (file) => api.upload(`/api/pages/${page.id}/files`, file),
-    onChange: () => saver?.touch(),
+    onChange: () => {
+      saver?.touch();
+      toc?.refresh();
+    },
     onExitTop: () => {
       title.focus();
       title.setSelectionRange(title.value.length, title.value.length);
     },
   });
+  // The map of headings belongs to a page of text that fills the window.
+  if (!peek && !isDatabase) {
+    toc = mountToc({ scroller: container, content: editorMount, host: container });
+    toc.render();
+  }
   applyAppearance();
+  if (!trashed) {
+    comments = mountComments({
+      pageId: page.id,
+      getEditor: () => (isDatabase ? null : editor),
+      slot: discussion,
+      beforeWrite: () => saver?.flush(),
+      onCount: (count) => {
+        commentsCount.hidden = !count;
+        commentsCount.textContent = count > 99 ? '99+' : String(count);
+        commentsButton.classList.toggle('has-comments', count > 0);
+        renderHead();
+        // A database that shows this row counts its comments.
+        if (page.row) emit('row-comments', { databaseId: page.row.database_id, rowId: page.id, count });
+      },
+    });
+  }
+
+  // Shortcuts that act on the page that is open (not on one in the side peek).
+  if (!peek) {
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (!modKey(event) || isModalOpen() || trashed) return;
+        if (event.altKey && !event.shiftKey && event.code === 'KeyL') {
+          event.preventDefault();
+          copyPageLink(page.id);
+        } else if (event.shiftKey && !event.altKey && event.code === 'KeyP' && editable) {
+          event.preventDefault();
+          shell.openMove(page.id);
+        }
+      },
+      { signal },
+    );
+  }
 
   if (editable) {
     saver = new DocSaver({
@@ -1079,6 +1204,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       saveTitle.cancel();
       saver?.destroy();
       databaseView?.destroy();
+      comments?.destroy();
+      toc?.destroy();
       editor?.destroy();
       editor = null;
     },

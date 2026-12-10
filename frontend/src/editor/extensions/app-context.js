@@ -26,6 +26,8 @@ const EMPTY = {
   createDatabase: async () => null,
   /** (title) => boolean — name the page, if it has no name yet (false: it has one) */
   adoptTitle: null,
+  /** () => void — start a comment on the selected text (absent: no comments here) */
+  startComment: null,
   /** id of the signed-in user */
   currentUserId: null,
   /** (taskKey, checked) => Promise — tick a task assigned to the current user */

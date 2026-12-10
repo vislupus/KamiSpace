@@ -18,6 +18,7 @@ import { BubbleToolbar } from './extensions/bubble-toolbar.js';
 import { Callout } from './extensions/callout.js';
 import { CodeBlock } from './extensions/code-block.js';
 import { Highlight, TextColor } from './extensions/colors.js';
+import { Comment } from './extensions/comment.js';
 import { Column, Columns } from './extensions/columns.js';
 import { Divider } from './extensions/divider.js';
 import { Embed } from './extensions/embed.js';
@@ -90,6 +91,7 @@ function schemaExtensions(context, upload = null) {
     PageMention,
     TextColor,
     Highlight,
+    Comment,
     Markdown,
   ];
 }

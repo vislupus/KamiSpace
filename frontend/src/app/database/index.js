@@ -9,6 +9,7 @@ import { openMenu } from '../../lib/menu.js';
 import { confirmDialog, promptDialog } from '../../lib/modal.js';
 import { openPopover } from '../../lib/popover.js';
 import { toast, toastError } from '../../lib/toast.js';
+import { parseNumber } from '../../lib/format.js';
 import { debounce, storageGet, storageSet } from '../../lib/util.js';
 import { copyPageLink, openPage, wantsNewTab } from '../actions.js';
 import { openPeek, peekedPageId } from '../peek.js';
@@ -871,7 +872,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
     });
     input.addEventListener('input', () => {
       const raw = input.value.trim();
-      update({ value: raw === '' ? null : prop.type === 'number' ? Number(raw.replace(',', '.')) || 0 : raw }, false);
+      update({ value: raw === '' ? null : prop.type === 'number' ? (parseNumber(raw) ?? 0) : raw }, false);
     });
     return input;
   }

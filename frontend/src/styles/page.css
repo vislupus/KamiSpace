@@ -740,3 +740,339 @@ a.task-page:hover {
     flex: none;
   }
 }
+
+/* ---- The map of headings at the right edge of a page ------------------------- */
+.toc {
+  position: fixed;
+  z-index: 5;
+  top: calc(var(--topbar-height) + 84px);
+  right: 14px;
+  max-height: calc(100vh - var(--topbar-height) - 170px);
+}
+.toc-dashes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 11px;
+  padding: 8px 4px 8px 16px;
+}
+.toc-dash {
+  display: block;
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+.toc-dash.is-level-2 {
+  width: 12px;
+}
+.toc-dash.is-level-3 {
+  width: 8px;
+}
+.toc-dash.is-active {
+  background: var(--text);
+}
+.toc-list {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  display: none;
+  flex-direction: column;
+  width: max-content;
+  min-width: 170px;
+  max-width: 300px;
+  max-height: calc(100vh - var(--topbar-height) - 150px);
+  overflow-y: auto;
+  padding: 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-pop);
+}
+.toc:hover .toc-list,
+.toc:focus-within .toc-list {
+  display: flex;
+}
+.toc:hover .toc-dashes,
+.toc:focus-within .toc-dashes {
+  visibility: hidden;
+}
+.toc-item {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  padding: 4px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toc-item.is-level-2 {
+  padding-left: 20px;
+}
+.toc-item.is-level-3 {
+  padding-left: 32px;
+}
+.toc-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.toc-item.is-active {
+  color: var(--accent);
+}
+.toc-target {
+  animation: toc-target 1.4s ease-out;
+}
+@keyframes toc-target {
+  from {
+    background: var(--accent-soft);
+  }
+}
+.app.is-focus .toc {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .toc {
+    display: none;
+  }
+}
+@media print {
+  .toc {
+    display: none;
+  }
+}
+
+/* ---- Comments ------------------------------------------------------------------ */
+.comments-button {
+  position: relative;
+}
+.topbar-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.page-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px var(--editor-gutter) 0;
+  padding: 8px 0 6px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.comment-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.comment-thread.is-resolved {
+  opacity: 0.75;
+}
+.comment {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  padding: 5px 30px 5px 2px;
+  border-radius: var(--radius-s);
+}
+.comment-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+}
+.comment-main {
+  flex: 1;
+  min-width: 0;
+}
+.comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.comment-author {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.comment-time {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.comment-body {
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-more {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+.comment:hover .comment-more,
+.comment-more:focus-visible,
+.comment-more[aria-expanded="true"] {
+  opacity: 1;
+}
+.comment-thread-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.comment-thread-foot > .comment-composer,
+.comment-thread-foot > span {
+  flex: 1;
+}
+.comment-resolve {
+  flex: none;
+  color: var(--text-2);
+}
+.comment-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 3px 2px;
+}
+.comment-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 180px;
+  padding: 4px 2px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.comment-input::placeholder {
+  color: var(--text-3);
+}
+.comment-send {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.comment-send:disabled {
+  color: var(--border-strong);
+  cursor: default;
+}
+.comment-quote {
+  display: block;
+  width: 100%;
+  margin: 2px 0 2px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 0;
+  border-left: 3px solid var(--mark-yellow);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.comment-quote.is-static {
+  cursor: default;
+  white-space: normal;
+}
+button.comment-quote:hover {
+  color: var(--text);
+}
+.comments-popover {
+  width: 340px;
+  max-width: calc(100vw - 16px);
+}
+.comments-popover.is-panel {
+  width: 380px;
+}
+.comment-popover {
+  padding: 8px 10px;
+}
+.comments-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(70vh, 620px);
+  overflow-y: auto;
+  padding: 12px;
+}
+.comments-panel .comment-thread {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+.comments-panel-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.comments-panel-title.is-sub {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.comments-panel-add {
+  align-self: flex-start;
+}
+.comments-empty {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---- Settings: choices with a sample ------------------------------------------------ */
+.settings-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+}
+.settings-sample {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.modal-list {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}

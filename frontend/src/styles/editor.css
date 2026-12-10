@@ -1560,12 +1560,112 @@ button.task-chip:hover {
 }
 
 /* ---- Page appearance --------------------------------------------------------- */
-.text-size {
+.appearance {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: 280px;
+  gap: 8px;
+  width: 300px;
   padding: 12px;
+}
+.appearance-heading {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.appearance .field-hint {
+  margin-top: 2px;
+}
+.font-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.font-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.font-tile:hover {
+  background: var(--bg-hover);
+}
+.font-tile.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.font-tile-sample {
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--text);
+}
+.font-tile.is-on .font-tile-sample {
+  color: var(--accent);
+}
+.font-tile.font-serif .font-tile-sample {
+  font-family: var(--font-serif);
+}
+.font-tile.font-mono .font-tile-sample {
+  font-family: var(--font-mono);
+}
+.font-tile-name {
+  font-size: 11.5px;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.switch-row:hover {
+  background: var(--bg-hover);
+}
+.switch-row .icon {
+  color: var(--text-2);
+  flex: none;
+}
+.switch-label {
+  flex: 1;
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--border-strong);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+[aria-checked="true"] > .switch {
+  background: var(--accent);
+}
+[aria-checked="true"] > .switch::after {
+  left: 14px;
 }
 .text-size-head {
   display: flex;
@@ -1670,4 +1770,15 @@ button.task-chip:hover {
 /* Blocks with a frame of their own keep it; the tint goes around them. */
 .doc :is(.image-block, .code-block, .embed, .bookmark, .database-block, .video-block).is-block-selected {
   background-color: transparent;
+}
+
+/* ---- A passage with an open comment ------------------------------------------------ */
+.doc .comment-open {
+  border-bottom: 2px solid var(--ink-yellow);
+  background: var(--mark-yellow);
+  cursor: pointer;
+}
+.doc .comment-open.is-flashing {
+  background: var(--ink-yellow);
+  color: #000;
 }

@@ -816,8 +816,10 @@ button.db-calc-cell:hover {
 .database-block textarea {
   user-select: text;
 }
-.page.is-database {
-  max-width: 1500px;
+/* A database opened as a page is as wide as the window, or (the page's
+   "Full width" switch off) as narrow as a page of text is. */
+.page.is-database.is-wide {
+  max-width: none;
 }
 /* The room under the title follows the page's text size, as it does on a
    page of text: a bigger title does not sit on top of what comes after it. */
