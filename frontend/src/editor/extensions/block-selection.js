@@ -7,12 +7,22 @@
 //   (with a block selected by Esc, the same keys start such a selection)
 //
 // The selection in the document is made to match what is shown: it runs from
-// the start of the first block to the end of the last, so copying, deleting
-// and formatting act on exactly the marked blocks.
+// the start of the first block to the end of the last, so formatting acts on
+// exactly the marked blocks. Delete, cut, copy and paste take them as whole
+// blocks — nothing is left behind and nothing merges into a line of text.
 import { Extension } from '@tiptap/core';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { AllSelection, NodeSelection, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { CONTAINER_TYPES, LIST_TYPES, isBlockNode } from '../block-ops.js';
+import {
+  CONTAINER_TYPES,
+  LIST_TYPES,
+  blocksAsNodes,
+  deleteBlocks,
+  isBlockNode,
+  pasteBlocks,
+  removeBlocks,
+} from '../block-ops.js';
 
 const key = new PluginKey('blockSelection');
 const CELLS = new Set(['tableCell', 'tableHeader']);
@@ -69,6 +79,35 @@ export function selectedBlocks(state) {
     });
   });
   return blocks.length ? blocks : null;
+}
+
+/** Copy (and for a cut, remove) the marked blocks as whole blocks. */
+function copyBlocks(view, event, cut) {
+  const blocks = key.getState(view.state);
+  if (!blocks || !event.clipboardData) return false;
+  const slice = new Slice(Fragment.from(blocksAsNodes(view.state.doc, blocks)), 0, 0);
+  const { dom, text } = view.serializeForClipboard(slice);
+  event.preventDefault();
+  event.clipboardData.clearData();
+  event.clipboardData.setData('text/html', dom.innerHTML);
+  event.clipboardData.setData('text/plain', text);
+  if (cut && view.editable) {
+    const tr = view.state.tr;
+    const at = Math.min(removeBlocks(tr, blocks), tr.doc.content.size);
+    tr.setSelection(Selection.near(tr.doc.resolve(at), -1));
+    view.dispatch(tr.scrollIntoView().setMeta('uiEvent', 'cut'));
+  }
+  return true;
+}
+
+/** Blocks copied as blocks (not a piece of text): pasted as blocks of their own. */
+function wholeBlockSlice(slice) {
+  if (slice.openStart || slice.openEnd || !slice.content.childCount) return false;
+  let whole = true;
+  slice.content.forEach((node) => {
+    if (!node.isBlock) whole = false;
+  });
+  return whole;
 }
 
 /** A text selection from the start of the first block to the end of the last. */
@@ -148,7 +187,13 @@ export const BlockSelection = Extension.create({
       view.dispatch(state.tr.setSelection(next).scrollIntoView());
       return true;
     };
-    return { 'Shift-ArrowDown': step(1), 'Shift-ArrowUp': step(-1) };
+    // Delete and Backspace take the marked blocks away whole.
+    const remove = () => {
+      const blocks = selectedBlocks(editor.state);
+      if (!blocks || !editor.isEditable) return false;
+      return deleteBlocks(editor, blocks);
+    };
+    return { 'Shift-ArrowDown': step(1), 'Shift-ArrowUp': step(-1), Delete: remove, Backspace: remove };
   },
 
   addProseMirrorPlugins() {
@@ -188,10 +233,13 @@ export const BlockSelection = Extension.create({
           };
           view.dom.addEventListener('mousedown', down);
           document.addEventListener('mouseup', up, true);
+          // A drag that started with the button down ends without a mouseup.
+          document.addEventListener('dragend', up, true);
           return {
             destroy() {
               view.dom.removeEventListener('mousedown', down);
               document.removeEventListener('mouseup', up, true);
+              document.removeEventListener('dragend', up, true);
             },
           };
         },
@@ -206,6 +254,14 @@ export const BlockSelection = Extension.create({
           },
           // The text highlight of the browser is hidden while blocks are marked.
           attributes: (state) => (key.getState(state) ? { class: 'has-block-selection' } : null),
+          handleDOMEvents: {
+            copy: (view, event) => copyBlocks(view, event, false),
+            cut: (view, event) => copyBlocks(view, event, true),
+          },
+          handlePaste(view, _event, slice) {
+            if (!view.editable || !wholeBlockSlice(slice)) return false;
+            return pasteBlocks(view, slice.content, key.getState(view.state));
+          },
         },
       }),
     ];

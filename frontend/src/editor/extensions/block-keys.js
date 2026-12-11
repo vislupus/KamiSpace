@@ -4,11 +4,14 @@ import { Selection } from '@tiptap/pm/state';
 import {
   currentBlockPos,
   duplicateBlock,
+  duplicateBlocks,
   indentIntoToggle,
   isItem,
   moveBlockByKeyboard,
+  moveBlocksByKeyboard,
   outdentFromToggle,
 } from '../block-ops.js';
+import { selectedBlocks } from './block-selection.js';
 
 /** Places where Tab already means something else. */
 function tabIsTaken(editor) {
@@ -32,7 +35,10 @@ export const BlockKeys = Extension.create({
   addKeyboardShortcuts() {
     const move = (direction) => () => {
       if (!this.editor.isEditable) return false;
-      moveBlockByKeyboard(this.editor, direction);
+      // Marked blocks move together.
+      const blocks = selectedBlocks(this.editor.state);
+      if (blocks?.length > 1) moveBlocksByKeyboard(this.editor, blocks, direction);
+      else moveBlockByKeyboard(this.editor, direction);
       return true;
     };
     return {
@@ -40,6 +46,8 @@ export const BlockKeys = Extension.create({
       'Alt-Shift-ArrowDown': move(1),
       'Mod-d': () => {
         if (!this.editor.isEditable) return false;
+        const blocks = selectedBlocks(this.editor.state);
+        if (blocks?.length > 1) return duplicateBlocks(this.editor, blocks);
         return duplicateBlock(this.editor, currentBlockPos(this.editor.state));
       },
       // Tab nests the block under the toggle above it; Shift+Tab takes it out.

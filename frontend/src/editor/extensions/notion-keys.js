@@ -14,10 +14,13 @@ import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import {
   adjacentBlockPos,
   convertBlock,
+  convertBlocks,
   currentBlockPos,
   isBlockNode,
   moveBlockByKeyboard,
+  moveBlocksByKeyboard,
 } from '../block-ops.js';
+import { selectedBlocks } from './block-selection.js';
 import { insertSubPage } from './page-link.js';
 
 const KINDS = [
@@ -60,11 +63,16 @@ export const NotionKeys = Extension.create({
         insertSubPage(editor);
         return true;
       }
+      // Marked blocks all turn into the same kind.
+      const blocks = selectedBlocks(editor.state);
+      if (blocks?.length > 1) return convertBlocks(editor, blocks, KINDS[index]);
       return convertBlock(editor, currentBlockPos(editor.state), KINDS[index]);
     };
     const move = (direction) => () => {
       if (!editor.isEditable) return false;
-      moveBlockByKeyboard(editor, direction);
+      const blocks = selectedBlocks(editor.state);
+      if (blocks?.length > 1) moveBlocksByKeyboard(editor, blocks, direction);
+      else moveBlockByKeyboard(editor, direction);
       return true;
     };
     const step = (direction) => () => {

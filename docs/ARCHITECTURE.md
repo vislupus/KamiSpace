@@ -232,10 +232,21 @@ The built bundle is committed so that installing KamiSpace needs only uv.
   Moves between lists and containers rewrap the block (a list item dropped
   among paragraphs becomes a one-item list, a paragraph dropped into a list
   splits or joins it), in one transaction.
+  The same operations exist for a run of **marked blocks** (`moveBlocksTo`,
+  `removeBlocks`, `duplicateBlocks`, `convertBlocks`, `pasteBlocks`): the
+  blocks are taken as whole nodes, list items regrouped into lists of their
+  kind, and inserted by the same rules as a single block.
+- `extensions/block-selection.js` turns a selection that leaves its block into
+  whole marked blocks (`selectedBlocks`). Copy and cut of marked blocks put a
+  closed slice of whole blocks on the clipboard; a paste of such a slice goes
+  in as blocks of its own (never merged into the line at the caret); Delete
+  and Backspace remove the blocks without leaving an empty one behind.
 - `extensions/block-handle.js` positions one shared handle next to the
   innermost block under the pointer (no per-block DOM). Dragging computes the
   target gap from the pointer position — including "into this toggle" — and
-  performs the move as one transaction.
+  performs the move as one transaction. The handle of a marked block drags
+  (and its menu acts on) all marked blocks; while dragging, a frame loop
+  scrolls the page's scroller when the pointer is near its top or bottom edge.
 - `extensions/image.js` renders pictures with a node view: resize handles
   (width is stored as a percentage), alignment, caption and a hover toolbar.
 - `extensions/link-editor.js`: hover card, click-to-open, the Ctrl+K editor

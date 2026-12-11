@@ -3,6 +3,10 @@
 // column, single list items. Dragging a handle moves the block; a line shows
 // where it will land, including inside a toggle or a column. A move is one
 // undoable step.
+//
+// With several blocks selected, the handle of any of them moves them all
+// (and its menu acts on all of them). Near the top or the bottom of the
+// window the page scrolls while a block is dragged.
 import { Extension } from '@tiptap/core';
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
 import { h, kbd } from '../../lib/dom.js';
@@ -11,21 +15,30 @@ import { openMenu } from '../../lib/menu.js';
 import { clamp } from '../../lib/util.js';
 import {
   ITEM_TYPES,
+  adjacentBlockPos,
   blockKind,
   blockPosAtCoords,
+  convertBlocks,
   deleteBlock,
+  deleteBlocks,
   duplicateBlock,
+  duplicateBlocks,
   isItem,
-  moveBlockTo,
+  moveBlocksByKeyboard,
+  moveBlocksTo,
   moveNode,
   parentBlockPos,
   sameKind,
 } from '../block-ops.js';
-import { CONVERTIBLE_BLOCKS, applyBlockAt } from '../blocks.js';
+import { CONVERTIBLE_BLOCKS } from '../blocks.js';
+import { selectedBlocks } from './block-selection.js';
 import { t } from '../../lib/i18n.js';
 
 const HANDLE_HEIGHT = 24;
 const HANDLE_WIDTH = 46;
+/** How close to the top or bottom edge a drag scrolls the page, and how fast at most. */
+const SCROLL_ZONE = 72;
+const SCROLL_SPEED = 22;
 const CENTERED_TYPES = new Set(['horizontalRule']);
 const TOP_ALIGNED_TYPES = new Set([
   'database',
@@ -40,6 +53,15 @@ const TOP_ALIGNED_TYPES = new Set([
   'audio',
   'blockEquation',
 ]);
+
+/** The nearest ancestor that scrolls vertically (the page's own scroller). */
+function scrollParent(element) {
+  for (let el = element.parentElement; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el;
+  }
+  return document.scrollingElement;
+}
 
 /** The element that holds a block's own first line (for vertical alignment). */
 function firstLineElement(node, dom) {
@@ -58,7 +80,10 @@ class BlockHandleView {
     this.menuOpen = false;
     this.frame = 0;
     this.pointer = null;
-    this.dragFrom = null;
+    // While dragging: the blocks that move ([{ pos, node }]) and the pointer.
+    this.dragBlocks = null;
+    this.dragPoint = null;
+    this.scrollFrame = 0;
     this.container = view.dom.parentElement;
     this.controller = new AbortController();
     const { signal } = this.controller;
@@ -101,6 +126,17 @@ class BlockHandleView {
     this.grip.addEventListener('dragstart', (event) => this.onDragStart(event), { signal });
     this.grip.addEventListener('dragend', () => this.onDragEnd(), { signal });
     view.dom.addEventListener('dragover', (event) => this.onDragOver(event), { signal });
+    // Marked blocks dragged by their text move as blocks, like by the handle.
+    view.dom.addEventListener('dragstart', (event) => this.onSelectionDragStart(event), { signal });
+    view.dom.addEventListener('dragend', () => this.onDragEnd(), { signal });
+    // The pointer is followed everywhere (over the top bar too) for scrolling.
+    document.addEventListener(
+      'dragover',
+      (event) => {
+        if (this.dragBlocks) this.dragPoint = { x: event.clientX, y: event.clientY };
+      },
+      { signal, capture: true },
+    );
   }
 
   // -- locating the block under the pointer --------------------------------
@@ -229,28 +265,128 @@ class BlockHandleView {
 
   // -- drag and drop --------------------------------------------------------
 
-  onDragStart(event) {
+  /** The blocks the handle's block belongs to: all the marked ones, or itself. */
+  blocksForHandle() {
     const node = this.currentNode();
-    if (!node) {
+    if (!node) return null;
+    const marked = selectedBlocks(this.view.state);
+    if (marked && marked.length > 1 && marked.some(({ pos }) => pos === this.blockPos)) return marked;
+    return [{ pos: this.blockPos, node }];
+  }
+
+  onDragStart(event) {
+    const blocks = this.blocksForHandle();
+    if (!blocks) {
       event.preventDefault();
       return;
     }
     const { view } = this;
-    this.dragFrom = this.blockPos;
-    try {
-      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, this.blockPos)));
-    } catch {
-      // Not every block can be selected as a node; the drag works regardless.
+    if (blocks.length === 1) {
+      try {
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, this.blockPos)));
+      } catch {
+        // Not every block can be selected as a node; the drag works regardless.
+      }
     }
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', node.textContent || ' ');
-    const dom = view.nodeDOM(this.blockPos);
-    if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
-    document.documentElement.classList.add('is-block-dragging');
+    event.dataTransfer.setData('text/plain', blocks.map(({ node }) => node.textContent).join('\n') || ' ');
+    this.setDragImage(event, blocks);
+    this.startDrag(blocks);
     // Hiding the drag source synchronously would cancel the drag.
     setTimeout(() => {
       this.el.hidden = true;
     }, 0);
+  }
+
+  /** The picture that follows the pointer: the block, or the marked blocks together. */
+  setDragImage(event, blocks) {
+    const { view } = this;
+    if (blocks.length === 1) {
+      const dom = view.nodeDOM(blocks[0].pos);
+      if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
+      return;
+    }
+    const ghost = view.dom.cloneNode(false);
+    ghost.removeAttribute('contenteditable');
+    ghost.classList.add('block-drag-ghost');
+    const style = getComputedStyle(view.dom);
+    const inner = view.dom.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    ghost.style.width = `${Math.max(inner, 200) + 16}px`;
+    let list = null;
+    for (const { pos, node } of blocks) {
+      const dom = view.nodeDOM(pos);
+      if (!(dom instanceof HTMLElement)) continue;
+      const copy = dom.cloneNode(true);
+      if (!isItem(node)) {
+        ghost.append(copy);
+        list = null;
+        continue;
+      }
+      // Items keep their bullets, numbers and checkboxes inside a list.
+      const listDom = dom.parentElement;
+      if (!list || list.source !== listDom) {
+        list = { source: listDom, copy: listDom.cloneNode(false) };
+        ghost.append(list.copy);
+      }
+      list.copy.append(copy);
+    }
+    this.container.append(ghost);
+    const first = view.nodeDOM(blocks[0].pos);
+    const offsetY = first instanceof HTMLElement ? clamp(event.clientY - first.getBoundingClientRect().top, 0, 40) : 0;
+    event.dataTransfer.setDragImage(ghost, 0, offsetY);
+    setTimeout(() => ghost.remove(), 0);
+  }
+
+  /** Text of marked blocks dragged with the mouse: the blocks move, whole. */
+  onSelectionDragStart(event) {
+    if (this.dragBlocks || !this.editor.isEditable) return;
+    const blocks = selectedBlocks(this.view.state);
+    if (!blocks || this.view.dragging?.node) return;
+    this.startDrag(blocks);
+  }
+
+  startDrag(blocks) {
+    this.dragBlocks = blocks;
+    this.dragPoint = null;
+    document.documentElement.classList.add('is-block-dragging');
+    this.view.dom.classList.add('is-dragging-blocks');
+    this.scrollWhileDragging();
+  }
+
+  /**
+   * Near the top or the bottom of the page's scroller (or past it, over the
+   * top bar) the page scrolls, faster the closer the pointer is to the edge;
+   * the drop line follows what moves under the pointer.
+   */
+  scrollWhileDragging() {
+    cancelAnimationFrame(this.scrollFrame);
+    const scroller = scrollParent(this.view.dom);
+    // A block picked up close to an edge does not set the page moving until
+    // the pointer has travelled a little (or been away from the edges).
+    let startY = null;
+    let armed = false;
+    const tick = () => {
+      if (!this.dragBlocks || this.view.isDestroyed) return;
+      this.scrollFrame = requestAnimationFrame(tick);
+      const point = this.dragPoint;
+      if (!point || !scroller) return;
+      const box =
+        scroller === document.scrollingElement
+          ? { top: 0, bottom: window.innerHeight }
+          : scroller.getBoundingClientRect();
+      const top = Math.max(box.top, 0);
+      const bottom = Math.min(box.bottom, window.innerHeight);
+      let speed = 0;
+      if (point.y < top + SCROLL_ZONE) speed = -Math.min(1, (top + SCROLL_ZONE - point.y) / SCROLL_ZONE);
+      else if (point.y > bottom - SCROLL_ZONE) speed = Math.min(1, (point.y - (bottom - SCROLL_ZONE)) / SCROLL_ZONE);
+      startY ??= point.y;
+      if (!armed) armed = !speed || Math.abs(point.y - startY) > 24;
+      if (!speed || !armed) return;
+      const before = scroller.scrollTop;
+      scroller.scrollTop += Math.round(speed * SCROLL_SPEED) || Math.sign(speed);
+      if (scroller.scrollTop !== before) this.updateDropLine(point.x, point.y);
+    };
+    this.scrollFrame = requestAnimationFrame(tick);
   }
 
   /**
@@ -269,9 +405,10 @@ class BlockHandleView {
 
     let pos = this.blockAt(clientX, clientY);
     if (pos === null) return null;
-    const source = doc.nodeAt(this.dragFrom);
-    // Never into the block that is being dragged.
-    if (source && pos >= this.dragFrom && pos < this.dragFrom + source.nodeSize) return null;
+    // Never into the blocks that are being dragged.
+    const first = this.dragBlocks[0];
+    const last = this.dragBlocks[this.dragBlocks.length - 1];
+    if (pos >= first.pos && pos < last.pos + last.node.nodeSize) return null;
 
     let node = doc.nodeAt(pos);
     let dom = view.nodeDOM(pos);
@@ -319,10 +456,14 @@ class BlockHandleView {
   }
 
   onDragOver(event) {
-    if (this.dragFrom === null) return;
+    if (!this.dragBlocks) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
-    const target = this.dropTarget(event.clientX, event.clientY);
+    this.updateDropLine(event.clientX, event.clientY);
+  }
+
+  updateDropLine(clientX, clientY) {
+    const target = this.dropTarget(clientX, clientY);
     if (!target) {
       this.dropLine.hidden = true;
       return;
@@ -335,18 +476,22 @@ class BlockHandleView {
 
   /** Called through the plugin's handleDrop; true when the drop was ours. */
   onDrop(event) {
-    if (this.dragFrom === null) return false;
+    if (!this.dragBlocks) return false;
     const target = this.dropTarget(event.clientX, event.clientY);
-    const from = this.dragFrom;
+    const blocks = this.dragBlocks;
     this.finishDrag();
-    if (target) moveBlockTo(this.editor, from, target.to);
+    if (target) moveBlocksTo(this.editor, blocks, target.to);
     return true;
   }
 
   finishDrag() {
-    this.dragFrom = null;
+    this.dragBlocks = null;
+    this.dragPoint = null;
+    cancelAnimationFrame(this.scrollFrame);
+    this.scrollFrame = 0;
     this.dropLine.hidden = true;
     document.documentElement.classList.remove('is-block-dragging');
+    this.view.dom.classList.remove('is-dragging-blocks');
   }
 
   onDragEnd() {
@@ -358,13 +503,22 @@ class BlockHandleView {
 
   openBlockMenu() {
     const node = this.currentNode();
-    if (!node || this.menuOpen) return;
+    const blocks = this.blocksForHandle();
+    if (!node || !blocks || this.menuOpen) return;
     const { editor } = this;
     const pos = this.blockPos;
-    const $pos = this.view.state.doc.resolve(pos);
+    const { doc } = this.view.state;
+    const $pos = doc.resolve(pos);
     const index = $pos.index();
     const count = $pos.parent.childCount;
     const kind = blockKind(node, $pos.parent);
+    // With several blocks marked, the menu of any of them acts on them all.
+    const many = blocks.length > 1;
+    const first = blocks[0];
+    const last = blocks[blocks.length - 1];
+    const duplicate = () => (many ? duplicateBlocks(editor, blocks) : duplicateBlock(editor, pos));
+    const remove = () => (many ? deleteBlocks(editor, blocks) : deleteBlock(editor, pos));
+    const move = (direction) => (many ? moveBlocksByKeyboard(editor, blocks, direction) : moveNode(editor, pos, direction));
 
     const turnInto = kind
       ? {
@@ -373,15 +527,15 @@ class BlockHandleView {
           submenu: CONVERTIBLE_BLOCKS.map((block) => ({
             label: block.title,
             icon: block.icon,
-            checked: sameKind(kind, block.kind),
-            onSelect: () => applyBlockAt(editor, pos, block),
+            checked: !many && sameKind(kind, block.kind),
+            onSelect: () => convertBlocks(editor, blocks, block.kind),
           })),
         }
       : null;
 
     // Blocks inside a column layout (and the layout itself) can change it.
-    let layout = node.type.name === 'columns' ? { node, pos } : null;
-    for (let depth = $pos.depth; depth > 0 && !layout; depth -= 1) {
+    let layout = node.type.name === 'columns' && !many ? { node, pos } : null;
+    for (let depth = $pos.depth; depth > 0 && !layout && !many; depth -= 1) {
       if ($pos.node(depth).type.name === 'columns') {
         layout = { node: $pos.node(depth), pos: $pos.before(depth) };
       }
@@ -406,12 +560,15 @@ class BlockHandleView {
     this.menuOpen = true;
     this.view.dom.classList.add('has-block-menu');
     this.grip.setAttribute('aria-expanded', 'true');
-    // The block the menu belongs to is shown as selected, as in Notion.
-    try {
-      const { state } = this.view;
-      this.view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
-    } catch {
-      // Not every block can be selected as a node; the menu works regardless.
+    // The block the menu belongs to is shown as selected, as in Notion
+    // (marked blocks stay marked).
+    if (!many) {
+      try {
+        const { state } = this.view;
+        this.view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
+      } catch {
+        // Not every block can be selected as a node; the menu works regardless.
+      }
     }
     const menu = openMenu({
       anchor: this.grip,
@@ -422,21 +579,21 @@ class BlockHandleView {
           label: t('Duplicate'),
           icon: 'copy',
           hint: kbd('Mod+D'),
-          onSelect: () => duplicateBlock(editor, pos),
+          onSelect: duplicate,
         },
         {
           label: t('Move up'),
           icon: 'arrow-up',
           hint: kbd('Alt+Shift+↑'),
-          disabled: index === 0,
-          onSelect: () => moveNode(editor, pos, -1),
+          disabled: many ? adjacentBlockPos(doc, first.pos, -1) === null : index === 0,
+          onSelect: () => move(-1),
         },
         {
           label: t('Move down'),
           icon: 'arrow-down',
           hint: kbd('Alt+Shift+↓'),
-          disabled: index >= count - 1,
-          onSelect: () => moveNode(editor, pos, 1),
+          disabled: many ? adjacentBlockPos(doc, last.pos, 1) === null : index >= count - 1,
+          onSelect: () => move(1),
         },
         ...columnItems,
         { separator: true },
@@ -445,7 +602,7 @@ class BlockHandleView {
           icon: 'trash-2',
           danger: true,
           hint: 'Del',
-          onSelect: () => deleteBlock(editor, pos),
+          onSelect: remove,
         },
       ],
       onClose: () => {
@@ -457,13 +614,13 @@ class BlockHandleView {
     });
     // With the menu open the usual keys still act on the block.
     menu.el.addEventListener('keydown', (event) => {
-      const duplicate = (event.ctrlKey || event.metaKey) && event.code === 'KeyD';
-      if (event.key !== 'Delete' && event.key !== 'Backspace' && !duplicate) return;
+      const duplicateKey = (event.ctrlKey || event.metaKey) && event.code === 'KeyD';
+      if (event.key !== 'Delete' && event.key !== 'Backspace' && !duplicateKey) return;
       event.preventDefault();
       event.stopPropagation();
       menu.close();
-      if (duplicate) duplicateBlock(editor, pos);
-      else deleteBlock(editor, pos);
+      if (duplicateKey) duplicate();
+      else remove();
     });
   }
 
