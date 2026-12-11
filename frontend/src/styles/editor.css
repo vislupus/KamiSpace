@@ -1793,7 +1793,3 @@ button.task-chip:hover {
   background: var(--mark-yellow);
   cursor: pointer;
 }
-.doc .comment-open.is-flashing {
-  background: var(--ink-yellow);
-  color: #000;
-}

@@ -2,7 +2,7 @@
 // of its text, and the list of all discussions behind the button in the top
 // bar. Also used inside the feed of a database, for one row at a time.
 import { api } from '../lib/api.js';
-import { h, replace } from '../lib/dom.js';
+import { flash, h, replace } from '../lib/dom.js';
 import { t } from '../lib/i18n.js';
 import { icon } from '../lib/icons.js';
 import { openMenu } from '../lib/menu.js';
@@ -298,8 +298,7 @@ export function mountComments({
     openPopoverHandle?.close({ focus: false });
     element.scrollIntoView({ block: 'center', behavior: 'smooth' });
     for (const part of getEditor().view.dom.querySelectorAll(`[data-thread="${key}"]`)) {
-      part.classList.add('is-flashing');
-      setTimeout(() => part.classList.remove('is-flashing'), 1600);
+      flash(part, '--ink-yellow', { duration: 1600, hold: 0.5 });
     }
   }
 
