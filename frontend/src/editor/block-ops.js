@@ -8,7 +8,7 @@
 // Lists themselves, columns and the two halves of a toggle are structure, not
 // blocks. Tables are one block (their cells are plain content).
 import { Fragment } from '@tiptap/pm/model';
-import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
 import { canJoin, canSplit } from '@tiptap/pm/transform';
 
 export const ITEM_TYPES = new Set(['listItem', 'taskItem']);
@@ -295,6 +295,298 @@ export function moveBlockTo(editor, from, to) {
   view.dispatch(tr);
   view.focus();
   return true;
+}
+
+// -- several blocks at once ------------------------------------------------------
+//
+// `blocks` is what a block selection covers: [{ pos, node }] in document
+// order, as `selectedBlocks` gives it — whole blocks and single list items.
+
+/**
+ * The blocks as whole nodes, in order. List items go back into a list of
+ * their own kind (neighbouring items of one list into one list).
+ */
+export function blocksAsNodes(doc, blocks) {
+  const nodes = [];
+  let lastList = null;
+  for (const { pos, node } of blocks) {
+    if (!isItem(node)) {
+      nodes.push(node);
+      lastList = null;
+      continue;
+    }
+    const $pos = doc.resolve(pos);
+    const listPos = $pos.before();
+    if (lastList === listPos) {
+      const list = nodes.pop();
+      nodes.push(list.copy(list.content.addToEnd(node)));
+    } else {
+      nodes.push($pos.parent.type.create($pos.parent.attrs, node));
+      lastList = listPos;
+    }
+  }
+  return nodes;
+}
+
+/**
+ * Remove the blocks from `tr.doc` (their positions are those of `tr.doc`).
+ * Lists that end up side by side become one, as if the blocks had never
+ * been between them. Returns where the first block was.
+ */
+export function removeBlocks(tr, blocks) {
+  const start = tr.steps.length;
+  for (const { pos } of [...blocks].reverse()) removeBlock(tr, pos);
+  const mapping = tr.mapping.slice(start);
+  joinLists(tr, [...new Set(blocks.map(({ pos }) => mapping.map(pos)))]);
+  return tr.mapping.slice(start).map(blocks[0].pos);
+}
+
+/** Delete the blocks; the caret goes to the end of the block before them. */
+export function deleteBlocks(editor, blocks) {
+  const { state, view } = editor;
+  const tr = state.tr;
+  const at = Math.min(removeBlocks(tr, blocks), tr.doc.content.size);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(at), -1));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
+
+/** Select whole blocks between two boundaries, as a block selection does. */
+function selectBlocksBetween(tr, from, to) {
+  const start = Selection.findFrom(tr.doc.resolve(from), 1, true);
+  const end = Selection.findFrom(tr.doc.resolve(to), -1, true);
+  if (start && end && start.from >= from && end.to <= to && start.from < end.to) {
+    tr.setSelection(TextSelection.create(tr.doc, start.from, end.to));
+  } else if (start && start.from >= from && start.to <= to) {
+    tr.setSelection(start);
+  } else {
+    tr.setSelection(Selection.near(tr.doc.resolve(Math.min(from + 1, tr.doc.content.size)), 1));
+  }
+}
+
+/** Loose list items (copied on their own) in a list of their kind. */
+export function wrapLooseItems(schema, fragment) {
+  const nodes = [];
+  fragment.forEach((node) => {
+    if (!isItem(node)) {
+      nodes.push(node);
+      return;
+    }
+    const listType = node.type.name === 'taskItem' ? schema.nodes.taskList : schema.nodes.bulletList;
+    const previous = nodes[nodes.length - 1];
+    if (previous && previous.type === listType && previous.lastChild?.type === node.type) {
+      nodes[nodes.length - 1] = previous.copy(previous.content.addToEnd(node));
+    } else {
+      nodes.push(listType.create(null, node));
+    }
+  });
+  return nodes;
+}
+
+/**
+ * How whole blocks go in at the boundary `to` of `doc`: { to, split, content },
+ * or null when they cannot go there. Lists dropped into a list give their
+ * items to it; other blocks go before or after a list, or split it.
+ */
+function placeBlocks(doc, nodes, to) {
+  let $to = doc.resolve(to);
+  let split = false;
+  let content = Fragment.from(nodes);
+  if (LIST_TYPES.has($to.parent.type.name)) {
+    const list = $to.parent;
+    if (nodes.every((node) => LIST_TYPES.has(node.type.name))) {
+      const itemType = itemTypeFor(doc.type.schema, list.type);
+      const items = [];
+      for (const node of nodes) {
+        node.forEach((item) => items.push(item.type === itemType ? item : itemType.create(null, item.content)));
+      }
+      content = Fragment.from(items);
+    } else if ($to.index() === 0) {
+      $to = doc.resolve($to.before());
+    } else if ($to.index() === list.childCount) {
+      $to = doc.resolve($to.after());
+    } else {
+      split = true;
+    }
+  }
+  const $host = split ? doc.resolve($to.before()) : $to;
+  if (!$host.parent.canReplace($host.index(), $host.index(), content)) return null;
+  if (nodes.some((node) => node.type.name === 'columns') && insideColumn($to)) return null;
+  return { to: $to.pos, split, content };
+}
+
+/**
+ * Insert what `placeBlocks` worked out (its `to` mapped to `at` in `tr.doc`).
+ * Returns the boundaries of the inserted blocks, after lists that meet are joined.
+ */
+function insertPlaced(tr, place, at) {
+  if (place.split) {
+    if (!canSplit(tr.doc, at, 1)) return null;
+    tr.split(at, 1);
+    at += 1;
+  }
+  tr.insert(at, place.content);
+  const stepsBefore = tr.steps.length;
+  joinLists(tr, [at, at + place.content.size]);
+  const joined = tr.mapping.slice(stepsBefore);
+  return { from: joined.map(at), to: joined.map(at + place.content.size, -1) };
+}
+
+/**
+ * Move several blocks together to the boundary `to`, in their order, as one
+ * undoable step; they stay selected. The same rules as for one block: items
+ * dropped among ordinary blocks bring their list along, items dropped into a
+ * list become items of that list, other blocks dropped inside a list split it.
+ */
+export function moveBlocksTo(editor, blocks, to) {
+  if (blocks.length === 1) return moveBlockTo(editor, blocks[0].pos, to);
+  const { state, view } = editor;
+  const { doc } = state;
+  const first = blocks[0];
+  const last = blocks[blocks.length - 1];
+  const end = last.pos + last.node.nodeSize;
+  const place = placeBlocks(doc, blocksAsNodes(doc, blocks), to);
+  if (!place || (place.to >= first.pos && place.to <= end)) return false; // into the blocks themselves
+
+  const tr = state.tr;
+  removeBlocks(tr, blocks);
+  const range = insertPlaced(tr, place, tr.mapping.map(place.to));
+  if (!range) return false;
+  selectBlocksBetween(tr, range.from, range.to);
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
+
+/** Duplicate the blocks together, right after the last of them; the copies are selected. */
+export function duplicateBlocks(editor, blocks) {
+  if (blocks.length === 1) return duplicateBlock(editor, blocks[0].pos);
+  const { state, view } = editor;
+  const last = blocks[blocks.length - 1];
+  const place = placeBlocks(state.doc, blocksAsNodes(state.doc, blocks), last.pos + last.node.nodeSize);
+  if (!place) return false;
+  const tr = state.tr;
+  const range = insertPlaced(tr, place, place.to);
+  if (!range) return false;
+  selectBlocksBetween(tr, range.from, range.to);
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
+
+/** Turn every one of the blocks into `target`; they stay selected. */
+export function convertBlocks(editor, blocks, target) {
+  if (blocks.length === 1) return convertBlock(editor, blocks[0].pos, target);
+  const { state, view } = editor;
+  const tr = state.tr;
+  const textIn = (pos, direction) => {
+    const node = tr.doc.nodeAt(pos);
+    const found = node && Selection.findFrom(tr.doc.resolve(direction < 0 ? pos + node.nodeSize : pos), direction, true);
+    return found ? (direction < 0 ? found.to : found.from) : null;
+  };
+  // From the last block to the first: a block changes nothing before it.
+  let end = null;
+  let endStep = 0;
+  let start = null;
+  for (const { pos } of [...blocks].reverse()) {
+    const stepsBefore = tr.steps.length;
+    if (!convertBlockInTransaction(tr, pos, target)) continue;
+    const changed = tr.steps.length > stepsBefore;
+    if (end === null) {
+      end = changed ? tr.selection.head : textIn(pos, -1);
+      endStep = tr.steps.length;
+    }
+    start = changed ? tr.selection.$head.start() : textIn(pos, 1);
+  }
+  if (!tr.docChanged) return end !== null;
+  if (start !== null && end !== null) {
+    end = tr.mapping.slice(endStep).map(end);
+    if (start < end) tr.setSelection(TextSelection.create(tr.doc, start, end));
+  }
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
+
+/**
+ * Paste whole blocks (copied as blocks) as blocks of their own: in place of
+ * the marked blocks (`selected`) or of an empty line, before the line when
+ * the caret is at its start, otherwise after the block the caret is in.
+ * Never merged into the text of a line. Returns false to leave it to the editor.
+ */
+export function pasteBlocks(view, fragment, selected = null) {
+  const { state } = view;
+  const { selection, doc, schema } = state;
+  const nodes = wrapLooseItems(schema, fragment);
+  let replaced = selected;
+  let to;
+  if (!replaced) {
+    if (!selection.empty || !(selection instanceof TextSelection)) return false;
+    const { $from } = selection;
+    if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+    const blockPos = blockAmongAncestors($from);
+    if (blockPos === null) return false;
+    const block = doc.nodeAt(blockPos);
+    const blank = block.isTextblock
+      ? block.content.size === 0
+      : isItem(block) && block.childCount === 1 && block.firstChild.content.size === 0;
+    if (blank) replaced = [{ pos: blockPos, node: block }];
+    else if ($from.pos === Selection.findFrom(doc.resolve(blockPos), 1, true)?.from) to = blockPos;
+    else to = blockPos + block.nodeSize;
+  }
+  if (replaced) to = replaced[0].pos;
+  const place = placeBlocks(doc, nodes, to);
+  if (!place) return false;
+  const tr = state.tr;
+  // In first, then the replaced blocks out: a toggle or column they were
+  // all of is never left empty for a moment.
+  const range = insertPlaced(tr, place, place.to);
+  if (!range) return false;
+  let end = range.to;
+  if (replaced) {
+    const start = tr.steps.length;
+    removeBlocks(
+      tr,
+      replaced.map(({ pos, node }) => ({ pos: tr.mapping.map(pos), node })),
+    );
+    end = tr.mapping.slice(start).map(end, -1);
+  }
+  tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+  view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
+  return true;
+}
+
+/**
+ * Alt+Shift+↑/↓ with several blocks selected: all of them one step, over the
+ * block next to them; at the edge of a list, toggle or column out of it.
+ */
+export function moveBlocksByKeyboard(editor, blocks, direction) {
+  const { doc } = editor.state;
+  const edge = direction < 0 ? blocks[0] : blocks[blocks.length - 1];
+  const $edge = doc.resolve(edge.pos);
+  const index = $edge.index();
+  const parent = $edge.parent;
+  if (direction < 0 ? index > 0 : index < parent.childCount - 1) {
+    const neighbour = parent.child(index + direction);
+    const to = direction < 0 ? edge.pos - neighbour.nodeSize : edge.pos + edge.node.nodeSize + neighbour.nodeSize;
+    return moveBlocksTo(editor, blocks, to);
+  }
+  if (isItem(edge.node)) {
+    const listPos = $edge.before();
+    const $list = doc.resolve(listPos);
+    const outer = $list.parent;
+    const listIndex = $list.index();
+    if (direction < 0 && listIndex > 0) {
+      return moveBlocksTo(editor, blocks, listPos - outer.child(listIndex - 1).nodeSize);
+    }
+    if (direction > 0 && listIndex < outer.childCount - 1) {
+      return moveBlocksTo(editor, blocks, listPos + parent.nodeSize + outer.child(listIndex + 1).nodeSize);
+    }
+  }
+  const parentPos = parentBlockPos(doc, edge.pos);
+  if (parentPos === null) return false;
+  return moveBlocksTo(editor, blocks, direction < 0 ? parentPos : parentPos + doc.nodeAt(parentPos).nodeSize);
 }
 
 // -- turning a block into another kind ----------------------------------------

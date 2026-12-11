@@ -284,7 +284,18 @@ above); the grip ⠿ drags the block to a new position — also into or out of a
 toggle or a column — or opens a menu on click: *Turn into*, *Duplicate*,
 *Move up / down*, *Delete* (and *Add a column* / *Remove columns* inside a
 column layout). "Turn into" and the slash menu change the block in place, so
-a line inside a toggle stays inside it.
+a line inside a toggle stays inside it. While a block is dragged towards the
+top or the bottom of the window, the page scrolls.
+
+**Several blocks at once** — drag across blocks, press Ctrl+A, or select a
+block with Esc and add more with Shift+↓ / Shift+↑: whole blocks are marked.
+The grip ⠿ of any marked block then drags all of them together (in their
+order, one undo step), and its menu turns, duplicates, moves or deletes all
+of them. Delete, Ctrl+D, Alt+Shift+↑ / ↓ and Ctrl+Shift+0 … 6 act on all
+marked blocks too. Cut and copy take them as whole blocks; pasted, they come
+in as blocks of their own — in place of an empty line or of marked blocks,
+before the line when the caret is at its start, otherwise after the block the
+caret is in — never run into the text of a line.
 
 **Selecting text** shows a small toolbar: block type, bold, italic, underline,
 strikethrough, inline code, text and background colour, link, inline equation.
@@ -560,9 +571,10 @@ down (or use the arrow keys), then *Save position*.
 | ↑ / ↓ (block selected) | Select the block above / below |
 | Shift+↑ / Shift+↓ (block selected) | Select one block more, or one less. A selection that leaves its block — by dragging, with Shift+arrows, or Ctrl+A — always covers whole blocks, each marked with its own rectangle |
 | Enter (block selected) | Write in it again |
-| Delete or Backspace (block selected) | Delete the block — also while its ⠿ menu is open |
-| Ctrl+D | Duplicate the block |
-| Ctrl+Shift+↑ / ↓ (or Alt+Shift+↑ / ↓) | Move the block (or list item) up / down |
+| Delete or Backspace (block selected) | Delete the block (or all marked blocks) — also while its ⠿ menu is open |
+| Ctrl+D | Duplicate the block (or all marked blocks) |
+| Ctrl+Shift+↑ / ↓ (or Alt+Shift+↑ / ↓) | Move the block (or list item, or all marked blocks) up / down |
+| Ctrl+X / Ctrl+C, then Ctrl+V (blocks marked) | Move or copy the marked blocks whole; they are pasted as blocks of their own |
 | Ctrl+Shift+0 | Turn into text |
 | Ctrl+Shift+1 / 2 / 3 | Heading 1 / 2 / 3 |
 | Ctrl+Shift+4 / 5 / 6 | To-do list / bulleted list / numbered list |
@@ -719,7 +731,8 @@ automated tests.
 | Editor blocks | Paragraph, headings 1–3, bulleted / numbered / to-do lists (nested), toggle list and toggle headings, quote, code block with syntax highlighting (22 languages), divider, callout (5 styles), table, columns (2–5), image, video, audio, file attachment, embed (web page, YouTube, Vimeo), web bookmark, block and inline equations (KaTeX), page link, page mention |
 | Text formatting | Bold, italic, underline, strikethrough, inline code, links, 9 text colours and 9 background colours (both themes) |
 | Editor input | Markdown block and inline shortcuts, slash menu (keyboard driven, filtered, no network), `@` / `[[` page picker, undo/redo across conversions, paste of rich and plain text, paste from Word with pictures |
-| Block handling | `+` button, drag handle with drop indicator and block menu (turn into, duplicate, move, delete) for every block at any depth — inside toggles, columns, callouts, quotes and for single list items; keyboard move/duplicate; floating selection toolbar |
+| Block handling | `+` button, drag handle with drop indicator and block menu (turn into, duplicate, move, delete) for every block at any depth — inside toggles, columns, callouts, quotes and for single list items; keyboard move/duplicate; floating selection toolbar; the page scrolls while a block is dragged near its top or bottom |
+| Several blocks | Marked blocks are dragged, cut, copied, pasted, deleted, duplicated, moved by keyboard and turned into another kind together, always as whole blocks |
 | Links | Hover card (address, copy, edit, remove), click to open, Ctrl+K editor with page suggestions, "Paste as" URL / bookmark / embed |
 | Files | Drag-and-drop and paste upload with placeholders, images with resize handles, alignment, caption and full-size view (lazy loaded), video and audio players with seeking, PDF preview, download cards; type allow-list with content sniffing, size limit, generated storage names, access-controlled downloads |
 | Pages | Unlimited nesting, sub-pages linked in their parent, icon, cover image with repositioning, appearance (font, text size, full width), a map of the headings at the edge of the page, a copy-link button in the top bar, lock, create / rename / move (dialog and sidebar drag-and-drop) / duplicate / delete, recycle bin, favourites, recents, breadcrumbs (pointing at a page in the path lists the pages beside it, to go sideways), library of all pages |

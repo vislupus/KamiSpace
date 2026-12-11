@@ -804,6 +804,21 @@ button.callout-icon:disabled {
 .is-block-dragging .doc .ProseMirror-selectednode {
   opacity: 0.4;
 }
+/* Marked blocks dragged together: they fade where they are, and a copy of
+   them (drawn off screen) follows the pointer. */
+.doc.is-dragging-blocks .is-block-selected {
+  opacity: 0.4;
+}
+.block-drag-ghost.doc {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  max-height: 480px;
+  overflow: hidden;
+  padding: 4px 8px !important;
+  background: var(--bg);
+  pointer-events: none;
+}
 /* While a block is dragged by its handle we draw our own drop line. */
 .is-block-dragging .prosemirror-dropcursor-block,
 .is-block-dragging .prosemirror-dropcursor-inline {
