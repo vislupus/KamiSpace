@@ -745,6 +745,7 @@ a.task-page:hover {
 .toc {
   position: fixed;
   z-index: 5;
+  /* Set by toc.js: below the cover, then near the top while scrolling. */
   top: calc(var(--topbar-height) + 84px);
   right: 14px;
   max-height: calc(100vh - var(--topbar-height) - 170px);
@@ -753,7 +754,7 @@ a.task-page:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 11px;
+  gap: 8px;
   padding: 8px 4px 8px 16px;
 }
 .toc-dash {

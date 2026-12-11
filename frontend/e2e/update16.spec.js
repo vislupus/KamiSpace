@@ -59,6 +59,41 @@ test('the map of headings lists them and goes to the one that is chosen', async 
   await expect(toc).toBeVisible();
 });
 
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgAAACAAAB4iG8MwAAAABJRU5ErkJggg==';
+
+test('the map stays off the cover and below it, then keeps near the top', async ({ page }) => {
+  const session = await signIn(page);
+  const created = await openNewPage(page, session, {
+    title: 'With a cover',
+    content: doc(heading(1, 'One'), ...filler(30), heading(2, 'Two'), ...filler(30), heading(2, 'Three'), ...filler(30)),
+  });
+  const upload = await page.request.post(`/api/pages/${created.id}/files`, {
+    multipart: { file: { name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') } },
+    headers: { 'X-CSRF-Token': session.csrf },
+  });
+  expect(upload.ok()).toBeTruthy();
+  const attachment = await upload.json();
+  await api(page, session, 'PATCH', `/api/pages/${created.id}`, { cover_attachment_id: attachment.id });
+  await page.reload();
+  const cover = page.locator('.page-cover img');
+  await expect(cover).toBeVisible();
+  const toc = page.locator('.toc');
+  await expect(toc.locator('.toc-dash')).toHaveCount(3);
+
+  // At the top of the page the map starts below the picture.
+  const coverBox = await page.locator('.page-cover').boundingBox();
+  await expect.poll(async () => (await toc.boundingBox()).y).toBeGreaterThan(coverBox.y + coverBox.height + 20);
+  await shot(page, 'toc-below-cover');
+
+  // Scrolled down, the cover is gone and the map moves up with it, then stays.
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 1500);
+  const topbar = await page.locator('.topbar').first().boundingBox();
+  await expect.poll(async () => (await toc.boundingBox()).y).toBeLessThan(topbar.y + topbar.height + 80);
+  await expect(toc.locator('.toc-dash').first()).not.toHaveClass(/is-active/);
+  await shot(page, 'toc-scrolled');
+});
+
 test('the appearance panel shows the fonts as samples and switches width', async ({ page }) => {
   const session = await signIn(page);
   const created = await openNewPage(page, session, { title: 'Looks', content: doc('Some text.') });
