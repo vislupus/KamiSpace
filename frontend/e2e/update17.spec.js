@@ -242,7 +242,7 @@ test.describe('Several blocks at once', () => {
     await gripOf(page, editor(page).locator('p', { hasText: 'Charlie' }));
     await page.locator('.block-grip').click();
     await page.locator('.menu-item', { hasText: 'Turn into' }).click();
-    await page.locator('.menu-item', { hasText: 'Heading 2' }).click();
+    await page.getByRole('menuitem', { name: 'Heading 2', exact: true }).click();
     await expect.poll(() => outline(page)).toEqual(['P:Alpha', 'H2:Bravo', 'H2:Charlie', 'P:Delta']);
     await expect(marked(page)).toHaveText(['Bravo', 'Charlie']);
     // Into a list: one list with an item for each.
@@ -266,4 +266,44 @@ test.describe('Several blocks at once', () => {
     await page.mouse.up();
     await expect.poll(() => outline(page)).toEqual(['H2:Charlie', 'P:Delta', 'P:Alpha', 'P:Bravo', 'P:Echo']);
   });
+});
+
+test('the map of headings goes to the chosen heading every time, near the start and the end too', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const content = [];
+  for (let i = 1; i <= 8; i += 1) {
+    content.push(heading(i % 3 === 1 ? 1 : 2, `Heading ${i}`));
+    for (let j = 0; j < 6; j += 1) content.push(`Paragraph ${i}.${j} with enough words in it to fill a line of the page`);
+  }
+  await openNewPage(page, session, { content: doc(...content) });
+  const toc = page.locator('.toc');
+  await expect(toc.locator('.toc-dash')).toHaveCount(8);
+  const headings = editor(page).locator(':is(h1, h2)');
+  const view = page.locator('.view');
+  const viewTop = await view.evaluate((el) => el.getBoundingClientRect().top);
+  const scrollTop = () => view.evaluate((el) => el.scrollTop);
+  const end = await view.evaluate((el) => el.scrollHeight - el.clientHeight);
+
+  // Chosen again and again, in any order: always that heading, always marked.
+  for (const index of [4, 7, 0, 4, 7, 2, 0, 7]) {
+    await toc.hover();
+    await toc.locator('.toc-item').nth(index).click();
+    await expect(toc.locator('.toc-item').nth(index)).toHaveClass(/is-active/);
+    await expect(toc.locator('.toc-dash').nth(index)).toHaveClass(/is-active/);
+    if (index === 7) {
+      // The last one cannot reach the top: the page goes as far as it can.
+      await expect.poll(scrollTop).toBeGreaterThanOrEqual(end - 2);
+    } else {
+      await expect.poll(async () => Math.round((await headings.nth(index).boundingBox()).y - viewTop)).toBeLessThan(40);
+      await expect.poll(async () => Math.round((await headings.nth(index).boundingBox()).y - viewTop)).toBeGreaterThanOrEqual(0);
+    }
+    // Still marked once the page has come to rest there.
+    await expect(toc.locator('.toc-dash').nth(index)).toHaveClass(/is-active/);
+  }
+  // Scrolling by hand afterwards marks what is at the top again.
+  await page.mouse.move(600, 400);
+  for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, -600);
+  await expect.poll(scrollTop).toBe(0);
+  await expect(toc.locator('.toc-dash').first()).toHaveClass(/is-active/);
+  await expect(toc.locator('.toc-dash').last()).not.toHaveClass(/is-active/);
 });

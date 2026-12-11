@@ -3,8 +3,8 @@
     "file": "assets/logo-D6xhrN3O.css",
     "src": "_logo-D6xhrN3O.css"
   },
-  "_logo-k7tQrOzx.js": {
-    "file": "assets/logo-k7tQrOzx.js",
+  "_logo-DqKKbpUC.js": {
+    "file": "assets/logo-DqKKbpUC.js",
     "name": "logo",
     "css": [
       "assets/logo-D6xhrN3O.css"
@@ -101,32 +101,32 @@
     "isDynamicEntry": true
   },
   "src/app/history.js": {
-    "file": "assets/history-B6d0TbgX.js",
+    "file": "assets/history-C2bURvoD.js",
     "name": "history",
     "src": "src/app/history.js",
     "isDynamicEntry": true,
     "imports": [
-      "_logo-k7tQrOzx.js",
+      "_logo-DqKKbpUC.js",
       "src/main.js"
     ]
   },
   "src/app/settings.js": {
-    "file": "assets/settings-7CBDjaKB.js",
+    "file": "assets/settings-Bkh9lmUi.js",
     "name": "settings",
     "src": "src/app/settings.js",
     "isDynamicEntry": true,
     "imports": [
-      "_logo-k7tQrOzx.js",
+      "_logo-DqKKbpUC.js",
       "src/main.js"
     ]
   },
   "src/auth.js": {
-    "file": "assets/auth-Dp0Pe-fr.js",
+    "file": "assets/auth-CvI0UYsW.js",
     "name": "auth",
     "src": "src/auth.js",
     "isEntry": true,
     "imports": [
-      "_logo-k7tQrOzx.js"
+      "_logo-DqKKbpUC.js"
     ],
     "css": [
       "assets/auth-3DZ6FeCv.css"
@@ -139,12 +139,12 @@
     "isDynamicEntry": true
   },
   "src/editor/index.js": {
-    "file": "assets/editor-l1t4ajLA.js",
+    "file": "assets/editor-DQJ7_C2i.js",
     "name": "editor",
     "src": "src/editor/index.js",
     "isDynamicEntry": true,
     "imports": [
-      "_logo-k7tQrOzx.js",
+      "_logo-DqKKbpUC.js",
       "src/main.js"
     ],
     "dynamicImports": [
@@ -152,12 +152,12 @@
     ]
   },
   "src/main.js": {
-    "file": "assets/main-BUwuBW6t.js",
+    "file": "assets/main-C317DMZH.js",
     "name": "main",
     "src": "src/main.js",
     "isEntry": true,
     "imports": [
-      "_logo-k7tQrOzx.js"
+      "_logo-DqKKbpUC.js"
     ],
     "dynamicImports": [
       "src/editor/index.js",
@@ -166,7 +166,7 @@
       "src/app/settings.js"
     ],
     "css": [
-      "assets/main-ByA2FPeN.css"
+      "assets/main-CWWGc2oE.css"
     ]
   }
 }

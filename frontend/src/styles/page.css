@@ -829,14 +829,6 @@ a.task-page:hover {
 .toc-item.is-active {
   color: var(--accent);
 }
-.toc-target {
-  animation: toc-target 1.4s ease-out;
-}
-@keyframes toc-target {
-  from {
-    background: var(--accent-soft);
-  }
-}
 .app.is-focus .toc {
   display: none;
 }
