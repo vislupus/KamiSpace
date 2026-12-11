@@ -60,11 +60,18 @@ function same(a, b) {
 /**
  * What the server knows about the related databases, plus the pages that
  * were linked here a moment ago and are still on their way to be saved.
+ *
+ * `known` is updated in place and returned: cells drawn a moment ago (and a
+ * relation picker open on one of them) hold on to this very object, so what
+ * they add to it is never lost.
  */
 function mergeRelated(known, fresh) {
-  const merged = { ...fresh };
-  for (const [id, entry] of Object.entries(merged)) {
-    merged[id] = { ...entry, rows: { ...(known?.[id]?.rows ?? {}), ...entry.rows } };
+  const merged = known ?? {};
+  for (const id of Object.keys(merged)) {
+    if (!(id in fresh)) delete merged[id];
+  }
+  for (const [id, entry] of Object.entries(fresh)) {
+    merged[id] = { ...entry, rows: { ...(merged[id]?.rows ?? {}), ...entry.rows } };
   }
   return merged;
 }
@@ -186,7 +193,14 @@ export function mountDatabase({ container, databaseId, inline = false }) {
       db.properties = result.properties;
       db.views = result.views;
       db.color = result.color;
-      if (result.related) db.related = mergeRelated(db.related, result.related);
+      // Pages on the other side of a relation that are known only now (their
+      // values feed rollups) are drawn as well.
+      let relatedChanged = false;
+      if (result.related) {
+        const before = JSON.stringify(db.related ?? {});
+        db.related = mergeRelated(db.related, result.related);
+        relatedChanged = before !== JSON.stringify(db.related);
+      }
       // The properties are new objects: they learn again what they link to.
       bindSchema(db.properties, db.related ?? {});
       // A changed property can drop values (a deleted option, another type).
@@ -199,7 +213,7 @@ export function mountDatabase({ container, databaseId, inline = false }) {
           rowsChanged = true;
         }
       }
-      if (changed || rowsChanged) render();
+      if (changed || rowsChanged || relatedChanged) render();
     } catch (error) {
       schemaRequest = 0;
       toastError(error, t('Could not save the database'));

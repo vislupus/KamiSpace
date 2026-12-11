@@ -242,7 +242,7 @@ test.describe('Several blocks at once', () => {
     await gripOf(page, editor(page).locator('p', { hasText: 'Charlie' }));
     await page.locator('.block-grip').click();
     await page.locator('.menu-item', { hasText: 'Turn into' }).click();
-    await page.locator('.menu-item', { hasText: 'Heading 2' }).click();
+    await page.getByRole('menuitem', { name: 'Heading 2', exact: true }).click();
     await expect.poll(() => outline(page)).toEqual(['P:Alpha', 'H2:Bravo', 'H2:Charlie', 'P:Delta']);
     await expect(marked(page)).toHaveText(['Bravo', 'Charlie']);
     // Into a list: one list with an item for each.

@@ -184,8 +184,13 @@ test('dates and numbers are written the way chosen in the settings', async ({ pa
   await page.keyboard.type('12345.5');
   await page.keyboard.press('Enter');
   await expect(cell('Small', amount)).toHaveText('12.345,5');
-  const stored = await (await page.request.get(`/api/databases/${created.id}`)).json();
-  expect(stored.rows.find((row) => row.title === 'Small').props.pamount).toBe(12345.5);
+  // Saved as the number it is (the save may still be on its way).
+  await expect
+    .poll(async () => {
+      const stored = await (await page.request.get(`/api/databases/${created.id}`)).json();
+      return stored.rows.find((row) => row.title === 'Small').props.pamount;
+    })
+    .toBe(12345.5);
 });
 
 test('an administrator deletes an account for good; deactivating stays possible', async ({ page, browser }) => {

@@ -101,7 +101,7 @@
     "isDynamicEntry": true
   },
   "src/app/history.js": {
-    "file": "assets/history-B6d0TbgX.js",
+    "file": "assets/history-DNAXCGtr.js",
     "name": "history",
     "src": "src/app/history.js",
     "isDynamicEntry": true,
@@ -111,7 +111,7 @@
     ]
   },
   "src/app/settings.js": {
-    "file": "assets/settings-7CBDjaKB.js",
+    "file": "assets/settings-CzOeI10e.js",
     "name": "settings",
     "src": "src/app/settings.js",
     "isDynamicEntry": true,
@@ -139,7 +139,7 @@
     "isDynamicEntry": true
   },
   "src/editor/index.js": {
-    "file": "assets/editor-l1t4ajLA.js",
+    "file": "assets/editor-o0fX_ZWi.js",
     "name": "editor",
     "src": "src/editor/index.js",
     "isDynamicEntry": true,
@@ -152,7 +152,7 @@
     ]
   },
   "src/main.js": {
-    "file": "assets/main-BUwuBW6t.js",
+    "file": "assets/main-HdLu7fVq.js",
     "name": "main",
     "src": "src/main.js",
     "isEntry": true,
@@ -166,7 +166,7 @@
       "src/app/settings.js"
     ],
     "css": [
-      "assets/main-ByA2FPeN.css"
+      "assets/main-DUMHuu7Q.css"
     ]
   }
 }
