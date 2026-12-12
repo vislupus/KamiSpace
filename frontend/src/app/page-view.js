@@ -233,6 +233,26 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     );
   }
 
+  /**
+   * Show this database in place in its parent page (as in Notion: "Turn
+   * into inline"), or as a link to this page. The parent page is what
+   * changes; the server does it, and checks that the user may.
+   */
+  async function setPlacement(inline) {
+    try {
+      const result = await api.put(`/api/databases/${page.id}/placement`, { inline });
+      page.placement = { ...page.placement, inline };
+      if (inline) {
+        // The database is in its parent now: that is where the user goes.
+        openPage(result.parent_id);
+      } else {
+        toast(t('The parent page now links to this database'), { type: 'success', duration: 2500 });
+      }
+    } catch (error) {
+      toastError(error, t('Could not change where the database is shown'));
+    }
+  }
+
   moreButton.addEventListener('click', () => {
     openMenu({
       anchor: moreButton,
@@ -243,6 +263,12 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
         { label: t('Duplicate'), icon: 'copy', onSelect: () => duplicatePage(page.id) },
         editable
           ? { label: t('Move to…'), icon: 'move', hint: kbd('Mod+Shift+P'), onSelect: () => shell.openMove(page.id) }
+          : null,
+        // A database inside a page is shown there in place, or as a link.
+        page.placement?.can_change && !trashed
+          ? page.placement.inline
+            ? { label: t('Turn into page'), icon: 'page-link', onSelect: () => setPlacement(false) }
+            : { label: t('Turn into inline'), icon: 'inline', onSelect: () => setPlacement(true) }
           : null,
         { separator: true },
         canChange
@@ -884,9 +910,17 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     }
   });
   title.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === 'ArrowDown') {
+    if (event.isComposing) return;
+    if (event.key === 'Enter') {
+      // A new line right under the title, above whatever the page has.
       event.preventDefault();
-      if (editor) editorModule.focusEditorStart(editor);
+      // (A database has no text under its title to write in.)
+      if (!editor || isDatabase) return;
+      if (editable) editorModule.openLineAtStart(editor);
+      else editorModule.focusEditorStart(editor);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (editor && !isDatabase) editorModule.focusEditorStart(editor);
     }
   });
 
@@ -1012,6 +1046,8 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       }
     },
     startComment: () => comments?.startInline(),
+    // Pictures can be commented on as a whole.
+    commentOnBlock: trashed ? null : (target) => comments?.startBlock(target),
     currentUserId: store.user?.id ?? null,
     // The person a task is assigned to may tick it, also on a read-only page.
     toggleTask: async (taskKey, checked) => {

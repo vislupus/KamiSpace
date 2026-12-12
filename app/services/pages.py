@@ -340,6 +340,8 @@ def page_detail(db: Session, access: Access, page: Page) -> dict[str, Any]:
         "locked": page.locked,
         "kind": page.kind,
         "row": databases.row_context(db, access, page),
+        # A database inside a page: shown there in place, or as a link.
+        "placement": databases.placement(access, page),
         "content": page.content,
         "revision": page.revision,
         "role": role,

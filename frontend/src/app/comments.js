@@ -109,10 +109,10 @@ export function mountComments({
     threads = data.threads;
     canComment = data.can_comment;
     if (destroyed) return;
+    const inText = openThreads().filter((thread) => thread.kind === 'text');
     getEditor()?.commands.setOpenComments(
-      openThreads()
-        .filter((thread) => thread.kind === 'text')
-        .map((thread) => thread.key),
+      inText.map((thread) => thread.key),
+      Object.fromEntries(inText.map((thread) => [thread.key, thread.comments.length])),
     );
     renderSlot();
     redrawPopover?.();
@@ -296,7 +296,13 @@ export function mountComments({
       return;
     }
     openPopoverHandle?.close({ focus: false });
-    element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // A picture is shown as a whole, not just the mark in its corner.
+    const picture = element.closest('.image-frame');
+    (picture ?? element).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (picture) {
+      flash(picture, '--ink-yellow', { duration: 1600, hold: 0.5, ring: true });
+      return;
+    }
     for (const part of getEditor().view.dom.querySelectorAll(`[data-thread="${key}"]`)) {
       flash(part, '--ink-yellow', { duration: 1600, hold: 0.5 });
     }
@@ -334,8 +340,9 @@ export function mountComments({
   function onEditorClick(event) {
     const target = event.target instanceof Element ? event.target.closest('[data-thread]') : null;
     if (!target || !getEditor()?.view.dom.contains(target)) return;
-    // A click that selects text is not a click on the comment.
-    if (!getEditor().state.selection.empty) return;
+    // A click that selects text is not a click on the comment. (The mark on
+    // a picture is a button: a click on it is always meant.)
+    if (!target.matches('button') && !getEditor().state.selection.empty) return;
     openThread(target.dataset.thread, target);
   }
   const editorDom = getEditor()?.view.dom ?? null;
@@ -383,6 +390,66 @@ export function mountComments({
               return false;
             }
             editor.commands.setTextSelection(to);
+            handle.close({ focus: false });
+            return true;
+          },
+        }),
+      ),
+    });
+  }
+
+  /**
+   * Comment on a block as a whole (a picture). `getPos` says where the block
+   * is; it keeps the id of its discussion in its `comment` attribute.
+   */
+  function startBlock({ getPos, anchor, label = '' }) {
+    const editor = getEditor();
+    if (!editor) return;
+    const block = editor.state.doc.nodeAt(getPos());
+    if (!block) return;
+    // One discussion per block: while it is open, it is continued.
+    const current = threads.find((thread) => thread.key === block.attrs.comment && !thread.resolved);
+    if (current) {
+      openThread(current.key, anchor);
+      return;
+    }
+    if (!canComment || !editor.isEditable) {
+      toast(t('You can read the comments on this page, but not add any'));
+      return;
+    }
+    const key = newKey();
+    const quote = (label ? t('Image: {name}', { name: label }) : t('Image')).slice(0, 300);
+    const setKey = (value) => {
+      const pos = getPos();
+      const live = editor.state.doc.nodeAt(pos);
+      if (!live || live.type !== block.type) return false;
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...live.attrs, comment: value }));
+      return true;
+    };
+    const handle = openPopover({
+      anchor,
+      placement: 'bottom-end',
+      className: 'comments-popover',
+      restoreFocus: false,
+      content: h(
+        'div',
+        { class: 'comment-popover' },
+        h('div', { class: 'comment-quote is-static' }, quote),
+        composer({
+          placeholder: t('Add a comment…'),
+          focus: true,
+          onCancel: () => handle.close(),
+          onSubmit: async (body) => {
+            // The block is marked first and saved with the page, so the
+            // comment never points at nothing.
+            const before = editor.state.doc.nodeAt(getPos())?.attrs.comment ?? null;
+            if (!setKey(key)) return false;
+            await beforeWrite?.();
+            const ok = await send(body, { thread: key, kind: 'text', quote });
+            if (!ok) {
+              setKey(before);
+              return false;
+            }
             handle.close({ focus: false });
             return true;
           },
@@ -460,6 +527,7 @@ export function mountComments({
   return {
     load,
     startInline,
+    startBlock,
     startPageComment,
     openPanel,
     threadView,

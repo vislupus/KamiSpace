@@ -3,8 +3,9 @@
 import { Node, createAtomBlockMarkdownSpec, mergeAttributes } from '@tiptap/core';
 import { h } from '../../lib/dom.js';
 import { fileUrl } from './image.js';
+import { sizable, widthAttribute } from './block-width.js';
 
-function mediaNode({ name, tag, dataAttribute, className }) {
+function mediaNode({ name, tag, dataAttribute, className, resizable = false }) {
   return Node.create({
     name,
     group: 'block',
@@ -13,7 +14,11 @@ function mediaNode({ name, tag, dataAttribute, className }) {
     draggable: true,
 
     addAttributes() {
-      return { attachmentId: { default: null }, name: { default: null } };
+      return {
+        attachmentId: { default: null },
+        name: { default: null },
+        ...(resizable ? { width: widthAttribute } : {}),
+      };
     },
     parseHTML() {
       return [
@@ -40,11 +45,11 @@ function mediaNode({ name, tag, dataAttribute, className }) {
     ...createAtomBlockMarkdownSpec({
       nodeName: name,
       requiredAttributes: ['attachmentId'],
-      allowedAttributes: ['attachmentId', 'name'],
+      allowedAttributes: ['attachmentId', 'name', ...(resizable ? ['width'] : [])],
     }),
 
     addNodeView() {
-      return ({ node }) => {
+      return ({ node, getPos, editor }) => {
         const player = h(tag, {
           src: fileUrl(node.attrs.attachmentId),
           controls: true,
@@ -59,12 +64,20 @@ function mediaNode({ name, tag, dataAttribute, className }) {
             : null,
           player,
         );
+        // A video can be made wider than the text, like a picture.
+        const size = resizable ? sizable(dom, { node, editor, getPos }) : null;
         return {
           dom,
-          update: (updated) =>
-            updated.type === node.type && updated.attrs.attachmentId === node.attrs.attachmentId,
+          update: (updated) => {
+            if (updated.type !== node.type || updated.attrs.attachmentId !== node.attrs.attachmentId) {
+              return false;
+            }
+            size?.apply(updated);
+            return true;
+          },
           // The player's own controls must keep working inside the editor.
-          stopEvent: (event) => player.contains(event.target) && event.type !== 'dragstart',
+          stopEvent: (event) =>
+            (player.contains(event.target) || !!size?.owns(event)) && event.type !== 'dragstart',
           ignoreMutation: () => true,
         };
       };
@@ -77,6 +90,7 @@ export const Video = mediaNode({
   tag: 'video',
   dataAttribute: 'data-video',
   className: 'video-block',
+  resizable: true,
 });
 
 export const Audio = mediaNode({

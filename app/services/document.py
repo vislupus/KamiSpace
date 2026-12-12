@@ -9,6 +9,7 @@ stored-XSS defence (the editor schema is the other half).
 from __future__ import annotations
 
 import copy
+import math
 import re
 import secrets
 from collections.abc import Iterator
@@ -31,6 +32,9 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _WEB_URL_RE = re.compile(r"^https?://[^\s<>\"']+$", re.IGNORECASE)
 
 IMAGE_ALIGNMENTS = {"left", "center", "right"}
+# Widths are percent of the text column; above 100 a block is wider than the text.
+MIN_BLOCK_WIDTH = 10
+MAX_BLOCK_WIDTH = 250
 CALLOUT_VARIANTS = {"info", "success", "warning", "danger", "note"}
 # Named colours; the stylesheet maps them to values for each theme.
 COLORS = {"gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"}
@@ -118,11 +122,27 @@ def is_safe_url(url: Any) -> bool:
 def _int(value: Any, default: int, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return default
+    # JSON as Python reads it may hold NaN and Infinity: no whole number.
+    if isinstance(value, float) and not math.isfinite(value):
+        return default
     return max(low, min(high, int(value)))
 
 
 def _text(value: Any, limit: int) -> str:
     return value[:limit] if isinstance(value, str) else ""
+
+
+def _width(value: Any) -> int | None:
+    """The width of a picture, a video, a frame or a card: percent of the text
+    column, where more than 100 reaches out of it. None: as wide as the text."""
+    # Read back from Markdown a width is text.
+    if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= 4:
+        value = int(value)
+    if value is None or isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return max(MIN_BLOCK_WIDTH, min(MAX_BLOCK_WIDTH, int(value)))
 
 
 def _attachment_id(value: Any) -> str | None:
@@ -156,7 +176,11 @@ def _clean_attrs(node_type: str, attrs: dict[str, Any]) -> dict[str, Any] | None
     if node_type == "embed":
         if not is_web_url(attrs.get("url")):
             return None
-        return {"url": attrs["url"], "height": _int(attrs.get("height"), 420, 120, 1600)}
+        return {
+            "url": attrs["url"],
+            "height": _int(attrs.get("height"), 420, 120, 1600),
+            "width": _width(attrs.get("width")),
+        }
     if node_type == "bookmark":
         if not is_web_url(attrs.get("url")):
             return None
@@ -164,12 +188,16 @@ def _clean_attrs(node_type: str, attrs: dict[str, Any]) -> dict[str, Any] | None
             "url": attrs["url"],
             "title": _text(attrs.get("title"), 300) or None,
             "description": _text(attrs.get("description"), 500) or None,
+            "width": _width(attrs.get("width")),
         }
     if node_type in ("video", "audio"):
         attachment_id = _attachment_id(attrs.get("attachmentId"))
         if attachment_id is None:
             return None
-        return {"attachmentId": attachment_id, "name": _text(attrs.get("name"), 255) or None}
+        cleaned = {"attachmentId": attachment_id, "name": _text(attrs.get("name"), 255) or None}
+        if node_type == "video":
+            cleaned["width"] = _width(attrs.get("width"))
+        return cleaned
     if node_type in ("pageLink", "pageMention", "database"):
         page_id = attrs.get("pageId")
         if not isinstance(page_id, int) or isinstance(page_id, bool) or page_id <= 0:
@@ -189,14 +217,18 @@ def _clean_attrs(node_type: str, attrs: dict[str, Any]) -> dict[str, Any] | None
         attachment_id = _attachment_id(attrs.get("attachmentId"))
         if attachment_id is None:
             return None
-        width = attrs.get("width")
         align = attrs.get("align")
+        comment = attrs.get("comment")
         return {
             "attachmentId": attachment_id,
             "alt": _text(attrs.get("alt"), 300) or None,
-            "width": _int(width, 100, 10, 100) if width is not None else None,
+            "width": _width(attrs.get("width")),
             "align": align if align in IMAGE_ALIGNMENTS else "center",
             "caption": _text(attrs.get("caption"), 500) or None,
+            # The discussion about the picture, like the comment mark of a passage.
+            "comment": comment
+            if isinstance(comment, str) and _COMMENT_KEY_RE.match(comment)
+            else None,
         }
     if node_type == "attachment":
         attachment_id = _attachment_id(attrs.get("attachmentId"))
@@ -208,6 +240,7 @@ def _clean_attrs(node_type: str, attrs: dict[str, Any]) -> dict[str, Any] | None
             "size": _int(attrs.get("size"), 0, 0, 2**40),
             "mime": _text(attrs.get("mime"), 120),
             "preview": attrs.get("preview") is True,
+            "width": _width(attrs.get("width")),
         }
     if node_type in ("tableCell", "tableHeader"):
         colwidth = attrs.get("colwidth")
@@ -464,15 +497,42 @@ def set_task_checked(doc: dict[str, Any], task_key: str, checked: bool) -> bool:
     return False
 
 
-def append_page_link(doc: dict[str, Any], page_id: int) -> dict[str, Any]:
-    """Add a link to a sub-page at the end of a document (before a trailing blank line)."""
+def append_page_link(
+    doc: dict[str, Any], page_id: int, node_type: str = "pageLink"
+) -> dict[str, Any]:
+    """Add a link to a sub-page at the end of a document (before a trailing
+    blank line). With ``node_type`` "database" the sub-page, a database, is
+    shown there in place instead."""
     blocks = list(doc.get("content") or [])
-    link = {"type": "pageLink", "attrs": {"pageId": page_id}}
+    link = {"type": node_type, "attrs": {"pageId": page_id}}
     if blocks and blocks[-1].get("type") == "paragraph" and not blocks[-1].get("content"):
         blocks.insert(len(blocks) - 1, link)
     else:
         blocks.extend([link, {"type": "paragraph"}])
     return {"type": "doc", "content": blocks}
+
+
+def has_page_block(doc: Any, page_id: int, node_type: str) -> bool:
+    """Whether a document has a block of this kind that points to the page."""
+    return any(
+        node.get("type") == node_type and (node.get("attrs") or {}).get("pageId") == page_id
+        for node in iter_nodes(doc)
+    )
+
+
+def swap_page_block(
+    doc: dict[str, Any], page_id: int, *, source: str, target: str
+) -> dict[str, Any] | None:
+    """Copy of a document whose first ``source`` block pointing to the page is
+    a ``target`` block (a link to a database ↔ the database shown in place).
+    None when there is no such block."""
+    result = copy.deepcopy(doc)
+    for node in iter_nodes(result):
+        if node.get("type") == source and (node.get("attrs") or {}).get("pageId") == page_id:
+            node["type"] = target
+            node["attrs"] = {"pageId": page_id}
+            return result
+    return None
 
 
 def remap_page_links(doc: dict[str, Any], id_map: dict[int, int]) -> dict[str, Any]:
@@ -487,9 +547,13 @@ def remap_page_links(doc: dict[str, Any], id_map: dict[int, int]) -> dict[str, A
 
 
 def without_comment_marks(doc: dict[str, Any]) -> dict[str, Any]:
-    """A copy of a document in which no passage is marked as commented on."""
+    """A copy of a document in which no passage or picture is marked as
+    commented on."""
     result = copy.deepcopy(doc)
     for node in iter_nodes(result):
+        attrs = node.get("attrs")
+        if node.get("type") == "image" and isinstance(attrs, dict) and attrs.get("comment"):
+            attrs["comment"] = None
         marks = node.get("marks")
         if isinstance(marks, list) and any(mark.get("type") == "comment" for mark in marks):
             kept = [mark for mark in marks if mark.get("type") != "comment"]

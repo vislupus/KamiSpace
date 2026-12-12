@@ -24,8 +24,15 @@ from sqlalchemy.orm import Session
 from app.db import utcnow
 from app.errors import Locked, NotFound, ValidationFailed
 from app.models import ROLE_EDITOR, ROLE_VIEWER, Page, User
-from app.services import comments, pages, search
-from app.services.document import EMPTY_DOC, extract_text, is_safe_url
+from app.services import comments, pages, search, versions
+from app.services.document import (
+    EMPTY_DOC,
+    append_page_link,
+    extract_text,
+    has_page_block,
+    is_safe_url,
+    swap_page_block,
+)
 from app.services.permissions import Access, PageNode, role_at_least
 
 KIND_DATABASE = "database"
@@ -906,6 +913,65 @@ def create_database(
     page.db_schema = default_schema(view)
     db.flush()
     return page
+
+
+def _holder(access: Access, database: Page) -> Page | None:
+    """The page a database belongs to and can be shown in: an ordinary page
+    (a row counts) the user may read. Not another database, not the bin."""
+    if database.parent_id is None:
+        return None
+    parent = access.db.get(Page, database.parent_id)
+    if (
+        parent is None
+        or parent.deleted_at is not None
+        or parent.kind == KIND_DATABASE
+        or not access.can_view(parent.id)
+    ):
+        return None
+    return parent
+
+
+def placement(access: Access, page: Page) -> dict[str, Any] | None:
+    """How a database is shown in the page it belongs to: in place, or as a
+    link to a page of its own. None where there is nothing to choose."""
+    if page.kind != KIND_DATABASE or page.deleted_at is not None:
+        return None
+    parent = _holder(access, page)
+    if parent is None:
+        return None
+    return {
+        "parent_id": parent.id,
+        "inline": has_page_block(parent.content, page.id, "database"),
+        "can_change": access.can_edit(parent.id) and not parent.locked,
+    }
+
+
+def set_placement(db: Session, access: Access, page_id: int, *, inline: bool) -> Page:
+    """Show a database in place in the page it belongs to, or as a link to a
+    page of its own. This changes the parent page, so that is what the user
+    must be allowed to edit. Returns the parent."""
+    database = require_database(access, page_id)
+    parent = _holder(access, database)
+    if parent is None:
+        raise ValidationFailed("This database is not inside a page")
+    parent = access.require_page(parent.id, ROLE_EDITOR)
+    if parent.locked:
+        raise Locked()
+    source, target = ("pageLink", "database") if inline else ("database", "pageLink")
+    shown = has_page_block(parent.content, database.id, "database")
+    if inline == shown:
+        return parent
+    content = swap_page_block(parent.content, database.id, source=source, target=target)
+    if content is None:
+        # Not mentioned in the parent at all (the link was deleted): it is added.
+        content = append_page_link(parent.content, database.id, target)
+    parent.content = content
+    parent.revision += 1
+    _touch(parent, access.user)
+    db.flush()
+    # A version of its own: what the page looked like before stays in the history.
+    versions.record_version(db, parent, access.user, force_new=True)
+    return parent
 
 
 def update_schema(

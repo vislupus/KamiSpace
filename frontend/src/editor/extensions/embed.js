@@ -4,6 +4,7 @@ import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { askForUrl, insertBlockNode } from '../url-prompt.js';
 import { t } from '../../lib/i18n.js';
+import { sizable, widthAttribute } from './block-width.js';
 
 /** Known video sites have dedicated player addresses. */
 export function embedTarget(url) {
@@ -37,7 +38,7 @@ export const Embed = Node.create({
   draggable: true,
 
   addAttributes() {
-    return { url: { default: null }, height: { default: 420 } };
+    return { url: { default: null }, height: { default: 420 }, width: widthAttribute };
   },
   parseHTML() {
     return [
@@ -64,11 +65,11 @@ export const Embed = Node.create({
   ...createAtomBlockMarkdownSpec({
     nodeName: 'embed',
     requiredAttributes: ['url'],
-    allowedAttributes: ['url', 'height'],
+    allowedAttributes: ['url', 'height', 'width'],
   }),
 
   addNodeView() {
-    return ({ node }) => {
+    return ({ node, getPos, editor }) => {
       const { url, height } = node.attrs;
       const target = embedTarget(url ?? '');
       const dom = h('div', { class: 'embed', contentEditable: 'false' });
@@ -109,11 +110,19 @@ export const Embed = Node.create({
           bar,
         );
       }
+      // Like a picture, the frame can be made wider than the text.
+      const size = sizable(dom, { node, editor, getPos });
       return {
         dom,
-        update: (updated) =>
-          updated.type === node.type && updated.attrs.url === url && updated.attrs.height === height,
-        stopEvent: (event) => !!event.target.closest?.('a') && event.type !== 'dragstart',
+        update: (updated) => {
+          if (updated.type !== node.type || updated.attrs.url !== url || updated.attrs.height !== height) {
+            return false;
+          }
+          size.apply(updated);
+          return true;
+        },
+        stopEvent: (event) =>
+          (size.owns(event) || !!event.target.closest?.('a')) && event.type !== 'dragstart',
         ignoreMutation: () => true,
       };
     };

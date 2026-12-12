@@ -7,7 +7,7 @@
   /* The gutter is part of the editable element so that block handles and
      drag targets next to the text still belong to the editor. */
   /* Air between the title and the first line, growing with the text size. */
-  padding: 0.95em var(--editor-gutter) 30vh;
+  padding: 1.45em var(--editor-gutter) 30vh;
   outline: none;
   font-size: var(--doc-size, 16px);
   line-height: 1.5;
@@ -393,7 +393,9 @@ button.callout-icon:disabled {
   background: rgba(255, 255, 255, 0.18);
   outline: none;
 }
-.image-handle {
+/* Handles at both sides of a block that can be made wider or narrower
+   (block-width.js): pictures, videos, embedded pages, bookmarks, previews. */
+.width-handle {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -404,13 +406,13 @@ button.callout-icon:disabled {
   touch-action: none;
   z-index: 1;
 }
-.image-handle-left {
+.width-handle-left {
   left: 0;
 }
-.image-handle-right {
+.width-handle-right {
   right: 0;
 }
-.image-handle::before {
+.width-handle::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -422,11 +424,89 @@ button.callout-icon:disabled {
   background: rgba(15, 15, 15, 0.6);
   transform: translateY(-50%);
 }
+.is-sizable {
+  position: relative;
+}
+/* Over a card or a frame the handles are slim: what is under them (a link,
+   the framed page) stays within reach. */
+.is-sizable > .width-handle {
+  width: 12px;
+}
+.is-sizable > .width-handle::before {
+  left: 3px;
+}
+/* A file has a width only while its preview is shown. */
+:not(.is-sizable):not(.image-frame) > .width-handle {
+  display: none;
+}
 .image-frame:hover .image-tools,
-.image-frame:hover .image-handle,
+.image-frame:hover .width-handle,
 .image-frame:focus-within .image-tools,
-.image-block.is-resizing .image-handle {
+.image-block.is-resizing .width-handle,
+.is-sizable:hover > .width-handle,
+.is-sizable.is-resizing > .width-handle {
   opacity: 1;
+}
+/* While a width is dragged nothing inside may take the pointer away. */
+.is-resizing iframe,
+.is-resizing video {
+  pointer-events: none;
+}
+/* A width of its own, in percent of the text column. Inside a column, a
+   toggle or a list the block stays within what holds it… */
+.is-sized {
+  width: min(calc(var(--block-width) * 1%), 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+/* …a block of the page itself may be wider than the text: it reaches out on
+   both sides, as far as the window has room (--wide-max, block-width.js). */
+.doc > .is-sized {
+  --shown-width: min(calc(var(--block-width) * 1%), var(--wide-max, 100%));
+  width: var(--shown-width);
+  margin-left: calc((100% - var(--shown-width)) / 2);
+  margin-right: 0;
+}
+.doc > .image-block {
+  max-width: none;
+}
+.doc > .image-block > .image-frame[style*="width"] {
+  max-width: var(--wide-max, 100%);
+}
+.doc > .image-block[data-align="left"] > .image-frame[style*="width"],
+.doc > .image-block[data-align="right"] > .image-frame[style*="width"] {
+  max-width: var(--wide-max-side, 100%);
+}
+/* The discussion about a picture: a mark in its corner with the number of
+   comments, shown while the discussion is open. */
+.doc .image-comments {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--mark-yellow);
+  box-shadow: 0 0 0 1px var(--ink-yellow);
+  color: var(--text);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+  z-index: 2;
+}
+.doc .image-comments[hidden] {
+  display: none;
+}
+.doc .image-comments:hover,
+.doc .image-comments:focus-visible {
+  filter: brightness(0.95);
+  outline: none;
+}
+.image-comments-count:empty {
+  display: none;
 }
 .image-block.is-resizing img {
   user-select: none;
@@ -1752,6 +1832,15 @@ button.task-chip:hover {
   }
   .doc {
     padding-bottom: 0;
+  }
+  /* Paper has no room beside the text. */
+  .editor {
+    --wide-max: 100% !important;
+    --wide-max-side: 100% !important;
+  }
+  .width-handle,
+  .image-tools {
+    display: none !important;
   }
 }
 
