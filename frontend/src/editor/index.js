@@ -6,12 +6,13 @@ import { TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
-import { Selection } from '@tiptap/pm/state';
+import { Selection, TextSelection } from '@tiptap/pm/state';
 import { StarterKit } from '@tiptap/starter-kit';
 import { AppContext } from './extensions/app-context.js';
 import { Attachment } from './extensions/attachment.js';
 import { BlockHandle } from './extensions/block-handle.js';
 import { BlockSelection } from './extensions/block-selection.js';
+import { BlockWidth } from './extensions/block-width.js';
 import { BlockKeys } from './extensions/block-keys.js';
 import { Bookmark } from './extensions/bookmark.js';
 import { BubbleToolbar } from './extensions/bubble-toolbar.js';
@@ -142,7 +143,7 @@ export function createEditor({
 
   const editor = new Editor({
     element,
-    extensions: [...schemaExtensions(context, editable ? upload : null), LinkEditor, ...interactive],
+    extensions: [...schemaExtensions(context, editable ? upload : null), LinkEditor, BlockWidth, ...interactive],
     content,
     editable,
     injectCSS: false,
@@ -193,5 +194,21 @@ export function insertTextAtStart(editor, text, options) {
 export function focusEditorStart(editor) {
   const { view, state } = editor;
   view.dispatch(state.tr.setSelection(Selection.atStart(state.doc)));
+  view.focus();
+}
+
+/**
+ * Enter in the title: an empty line right under it, above everything else
+ * on the page, with the caret in it — as Enter at the end of a heading opens
+ * a line below the heading. A page with nothing on it keeps its one line.
+ */
+export function openLineAtStart(editor) {
+  const { view, state } = editor;
+  const { doc, schema } = state;
+  const blank = doc.childCount === 1 && doc.firstChild.type === schema.nodes.paragraph && doc.firstChild.content.size === 0;
+  const tr = state.tr;
+  if (!blank) tr.insert(0, schema.nodes.paragraph.create());
+  tr.setSelection(TextSelection.create(tr.doc, 1));
+  view.dispatch(tr.scrollIntoView());
   view.focus();
 }

@@ -68,6 +68,11 @@ class DatabaseCreateIn(Body):
     view: Literal["table", "board", "gallery", "feed", "form"] = "table"
 
 
+class DatabasePlacementIn(Body):
+    # Shown in place in the parent page (true) or as a link to its own page.
+    inline: bool
+
+
 class DatabaseUpdateIn(Body):
     properties: list[dict[str, Any]] | None = Field(default=None, max_length=60)
     views: list[dict[str, Any]] | None = Field(default=None, max_length=30)

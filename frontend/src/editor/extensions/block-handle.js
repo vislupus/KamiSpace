@@ -32,6 +32,7 @@ import {
 } from '../block-ops.js';
 import { CONVERTIBLE_BLOCKS } from '../blocks.js';
 import { selectedBlocks } from './block-selection.js';
+import { appContext } from './app-context.js';
 import { t } from '../../lib/i18n.js';
 
 const HANDLE_HEIGHT = 24;
@@ -201,6 +202,9 @@ class BlockHandleView {
     this.blockPos = pos;
     const rect = dom.getBoundingClientRect();
     const containerRect = this.container.getBoundingClientRect();
+    // A picture can reach out of its own box (it may be wider than the text).
+    const shown = dom.querySelector(':scope > .image-frame')?.getBoundingClientRect();
+    const edge = Math.min(rect.left, shown?.left ?? rect.left);
     let top = rect.top - containerRect.top;
     if (CENTERED_TYPES.has(node.type.name)) {
       top += rect.height / 2 - HANDLE_HEIGHT / 2;
@@ -218,9 +222,13 @@ class BlockHandleView {
     }
     // Bullets and numbers sit to the left of a list item's box.
     const marker = node.type.name === 'listItem' ? 24 : 0;
-    const left = rect.left - containerRect.left - marker - HANDLE_WIDTH;
+    const left = edge - containerRect.left - marker - HANDLE_WIDTH;
+    // The handle of a wide block stands beside it, left of the page column,
+    // but never out of what can be seen.
+    const scroller = this.container.closest('.view');
+    const least = scroller ? Math.min(0, scroller.getBoundingClientRect().left - containerRect.left) : 0;
     this.el.style.top = `${Math.round(top)}px`;
-    this.el.style.left = `${Math.round(Math.max(left, 0))}px`;
+    this.el.style.left = `${Math.round(Math.max(left, least))}px`;
     this.el.hidden = false;
   }
 
@@ -533,6 +541,27 @@ class BlockHandleView {
         }
       : null;
 
+    // A database is shown here in place, or as a link to a page of its own.
+    const swapFor = (name) => () => {
+      const { state } = this.view;
+      const live = state.doc.nodeAt(pos);
+      if (!live || live.type !== node.type) return;
+      this.view.dispatch(
+        state.tr.setNodeMarkup(pos, state.schema.nodes[name], { pageId: live.attrs.pageId }).scrollIntoView(),
+      );
+      this.view.focus();
+    };
+    let placement = null;
+    if (!many && node.type.name === 'database') {
+      placement = { label: t('Turn into page'), icon: 'page-link', onSelect: swapFor('pageLink') };
+    } else if (
+      !many &&
+      node.type.name === 'pageLink' &&
+      appContext(editor).getPage(node.attrs.pageId)?.kind === 'database'
+    ) {
+      placement = { label: t('Turn into inline'), icon: 'inline', onSelect: swapFor('database') };
+    }
+
     // Blocks inside a column layout (and the layout itself) can change it.
     let layout = node.type.name === 'columns' && !many ? { node, pos } : null;
     for (let depth = $pos.depth; depth > 0 && !layout && !many; depth -= 1) {
@@ -575,6 +604,7 @@ class BlockHandleView {
       placement: 'bottom-start',
       items: [
         turnInto,
+        placement,
         {
           label: t('Duplicate'),
           icon: 'copy',

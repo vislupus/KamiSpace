@@ -121,7 +121,17 @@ plus the FTS5 table `pages_fts`. The schema is created by Alembic
   passage carries a `comment` mark with the thread id in the document, and the
   table keeps the quoted text) or about the page. Reading needs view access,
   writing needs edit access; only the author edits or deletes a comment.
-  Deleting an account keeps its comments with no author.
+  Deleting an account keeps its comments with no author. A picture is
+  commented on as a whole: the image node keeps the thread id in its
+  `comment` attribute (checked like the mark), and the editor marks pictures
+  with an open discussion through a node decoration carrying the count.
+- **A database in its parent**: whether a database is shown in place or as a
+  link is only a matter of which block the parent holds (`database` or
+  `pageLink`, both with the page id). In the parent's editor that is a
+  change of node type; from the database page it is
+  `PUT /api/databases/{id}/placement`, which rewrites the parent's document
+  on the server — it needs edit access to the (unlocked) parent, bumps its
+  revision and records a version of its own.
 - **Preferences** of a person (`users.prefs`, JSON): language, date style,
   thousands and decimal signs. The server checks every value. The language is
   written into `<html lang>` of the app shell (and a cookie, so the sign-in
@@ -249,6 +259,14 @@ The built bundle is committed so that installing KamiSpace needs only uv.
   scrolls the page's scroller when the pointer is near its top or bottom edge.
 - `extensions/image.js` renders pictures with a node view: resize handles
   (width is stored as a percentage), alignment, caption and a hover toolbar.
+- `extensions/block-width.js`: the width of pictures, videos, embeds,
+  bookmarks and previewed files, in percent of the text column (10–250). The
+  stylesheet does the layout: above 100 a block of the page itself gets a
+  negative margin and reaches out of the column on both sides, limited by
+  `--wide-max` / `--wide-max-side` — the room the window has, measured by a
+  small plugin view (ResizeObserver) and written on the editor's mount. No
+  stored width depends on the window: a narrow one only shows less. Nested
+  blocks are capped at 100 %. The server clamps the number (`_width`).
 - `extensions/link-editor.js`: hover card, click-to-open, the Ctrl+K editor
   with page suggestions, and the "Paste as" menu for pasted addresses.
 - `extensions/slash.js`, `bubble-toolbar.js`, `link-editor.js`,

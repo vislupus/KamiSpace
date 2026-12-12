@@ -69,11 +69,21 @@ each value like any other and requires the required questions. A form is
 not a way to hide the rows: whoever can answer it has view access to the
 database and can open it as well.
 
+Showing a database in its parent page instead of linking it (*Turn into
+inline*, and back) changes the **parent's** document, so that is what is
+checked: `PUT /api/databases/{id}/placement` needs edit access to the parent
+page, which must not be locked, and at least view access to the database.
+Somebody who can open the database but not its parent is told nothing about
+the parent (the page says it has no placement to change, and the request is
+refused). The server only swaps the block that points at the database — a
+link for the database or the other way round — never anything it is sent.
+
 ### Comments
 
 Reading the comments of a page needs view access to it, writing one needs
 edit access; only its author can edit or delete a comment. Comment marks in a
-document carry only the id of their discussion.
+document — and the `comment` attribute of a picture — carry only the id of
+their discussion, checked against a fixed pattern.
 
 ### Deleting accounts
 

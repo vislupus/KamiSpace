@@ -1102,4 +1102,11 @@ export default {
   "Objects": "Предмети",
   "Symbols": "Символи",
   "Flags": "Знамена",
+  "Open the discussion": "Отваряне на дискусията",
+  "Comments on this picture": "Коментари към това изображение",
+  "Image: {name}": "Изображение: {name}",
+  "Turn into inline": "Вграждане в родителската страница",
+  "Turn into page": "Превръщане в отделна страница",
+  "The parent page now links to this database": "Родителската страница вече съдържа връзка към тази база данни",
+  "Could not change where the database is shown": "Мястото на базата данни не можа да бъде променено",
 };

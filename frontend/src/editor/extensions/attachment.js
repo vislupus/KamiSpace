@@ -4,6 +4,7 @@ import { icon } from '../../lib/icons.js';
 import { fileExtension, formatBytes } from '../../lib/util.js';
 import { fileUrl } from './image.js';
 import { t } from '../../lib/i18n.js';
+import { sizable, widthAttribute } from './block-width.js';
 
 function iconFor(name, mime) {
   const extension = fileExtension(name);
@@ -30,6 +31,8 @@ export const Attachment = Node.create({
       size: { default: 0 },
       mime: { default: '' },
       preview: { default: false },
+      // How wide the preview is shown (a file without one is a plain row).
+      width: widthAttribute,
     };
   },
 
@@ -84,6 +87,8 @@ export const Attachment = Node.create({
       let current = node;
       const dom = h('div', { class: 'attachment', contentEditable: 'false' });
       let frame = null;
+      // The previewed document can be made wider than the text.
+      const sizing = sizable(dom, { node, editor, getPos, active: (shown) => Boolean(shown.attrs.preview) });
 
       const setPreview = (preview) => {
         if (editor.isEditable && typeof getPos === 'function') {
@@ -94,6 +99,7 @@ export const Attachment = Node.create({
           // Read-only pages can still toggle the preview locally.
           current = current.type.create({ ...current.attrs, preview });
           render();
+          sizing.apply(current);
         }
       };
 
@@ -151,6 +157,7 @@ export const Attachment = Node.create({
           frame = null;
         }
         dom.replaceChildren(row, ...(frame ? [frame] : []));
+        sizing.restore();
       }
       render();
 
@@ -164,12 +171,13 @@ export const Attachment = Node.create({
             updated.attrs.name !== current.attrs.name;
           current = updated;
           if (changed) render();
+          sizing.apply(updated);
           return true;
         },
         stopEvent(event) {
           // Buttons and the download link work normally; dragging the block
           // from anywhere else is left to the editor.
-          return !!event.target.closest?.('button, a') && event.type !== 'dragstart';
+          return (sizing.owns(event) || !!event.target.closest?.('button, a')) && event.type !== 'dragstart';
         },
         ignoreMutation() {
           return true;

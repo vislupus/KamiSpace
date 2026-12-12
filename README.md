@@ -371,6 +371,14 @@ multi-select, checkbox, URL, text, formula, relation, rollup). The views are
   it). `/linked-database` shows a database that already exists somewhere else
   — both places show the same rows. A database is linked and mentioned like
   any page (`@`, `[[`, *Link to page*) and carries a database icon.
+- *Turn into inline / Turn into page*: a database that is a page of its own
+  can be shown in its parent page instead. Open it and choose *Turn into
+  inline* in the page menu (⋯): the link in the parent becomes the table
+  itself, and the parent opens. The same choice is in the block menu (⋮⋮) of
+  the link in the parent; *Turn into page* on an inline database does the
+  opposite. Nothing is moved or copied — the rows, views and sharing stay as
+  they are, only how the parent shows the database changes — and the parent
+  keeps the state before in its version history.
 - *Formulas*: `+` → **Calculated** offers ready-made columns that need no
   writing — *Number of days* (from a date to a date, both counted), *Working
   days* (without weekends and Bulgarian public holidays), *Days left* (from
@@ -490,8 +498,21 @@ download cards. `/embed` shows a web page, YouTube or Vimeo video in a
 sandboxed frame; `/bookmark` makes a link card with the page's title.
 
 **Pictures** are centred. Hover one for its controls: drag the handles on its
-sides to resize it, and use the small toolbar for a caption, alignment (left,
-centre, right), the full-size view, download, replace and delete.
+sides to resize it, and use the small toolbar for a comment, a caption,
+alignment (left, centre, right), the full-size view, download, replace and
+delete.
+
+**Wider than the text** — as in Notion, a picture can be dragged wider than
+the column of text: it then reaches out on both sides (to one side when it is
+aligned left or right), as far as the window has room. The same handles are
+on videos, embedded pages, bookmark cards and previewed PDFs. The width is
+kept in percent of the text column (10–250 %); on a narrower window, on a
+phone and on paper a wide block is simply shown as wide as there is room.
+Inside columns, toggles and lists a block stays within what holds it. Drag a
+handle back to the width of the text and it snaps to it.
+
+**The title** — Enter in the title opens an empty line at the very top of the
+page, above whatever is already there, and puts the caret in it.
 
 **Links** — hover a link to see where it goes, with buttons to copy, edit or
 remove it; click it to open it. Ctrl+K on selected text adds a link: paste an
@@ -532,7 +553,9 @@ discussion in the panel on the right, where others reply. A discussion can be
 again; your own comments can be edited and deleted. The speech-bubble button
 in the top bar opens the panel, and *Comment on the page* starts a discussion
 about the page as a whole. Writing comments needs edit access; viewers read
-them.
+them. A **picture** is commented on with the speech bubble in its toolbar:
+it then carries a small mark with the number of comments, which opens the
+discussion.
 
 **Top bar** — next to *Share* there is a button that copies the link of the
 page (also Ctrl+Alt+L).
@@ -734,15 +757,15 @@ automated tests.
 | Block handling | `+` button, drag handle with drop indicator and block menu (turn into, duplicate, move, delete) for every block at any depth — inside toggles, columns, callouts, quotes and for single list items; keyboard move/duplicate; floating selection toolbar; the page scrolls while a block is dragged near its top or bottom |
 | Several blocks | Marked blocks are dragged, cut, copied, pasted, deleted, duplicated, moved by keyboard and turned into another kind together, always as whole blocks |
 | Links | Hover card (address, copy, edit, remove), click to open, Ctrl+K editor with page suggestions, "Paste as" URL / bookmark / embed |
-| Files | Drag-and-drop and paste upload with placeholders, images with resize handles, alignment, caption and full-size view (lazy loaded), video and audio players with seeking, PDF preview, download cards; type allow-list with content sniffing, size limit, generated storage names, access-controlled downloads |
+| Files | Drag-and-drop and paste upload with placeholders, images with resize handles, alignment, caption and full-size view (lazy loaded), video and audio players with seeking, PDF preview, download cards; pictures, videos, embeds, bookmarks and PDF previews can be made wider than the text column; type allow-list with content sniffing, size limit, generated storage names, access-controlled downloads |
 | Pages | Unlimited nesting, sub-pages linked in their parent, icon, cover image with repositioning, appearance (font, text size, full width), a map of the headings at the edge of the page, a copy-link button in the top bar, lock, create / rename / move (dialog and sidebar drag-and-drop) / duplicate / delete, recycle bin, favourites, recents, breadcrumbs (pointing at a page in the path lists the pages beside it, to go sideways), library of all pages |
-| Comments | On selected text (the passage is marked and opens its discussion) and on a page as a whole; replies, edit and delete of one's own, resolve and reopen; a panel beside the page; a count on database rows and discussions inside the feed view; permissions as for the page (editors write, viewers read) |
+| Comments | On selected text (the passage is marked and opens its discussion), on a picture (it carries a mark with the number of comments) and on a page as a whole; replies, edit and delete of one's own, resolve and reopen; a panel beside the page; a count on database rows and discussions inside the feed view; permissions as for the page (editors write, viewers read) |
 | Markdown | Export a page as `.md`, import `.md` files as pages, copy page contents |
 | Tasks | Assign to-do items to people (`@name`, carried over on Enter, several at once, whole list), due dates, "My tasks" with a counter; the assignee can tick a task from the list or in a read-only page |
 | Calendar | Year / month / week / day views; Monday-first ISO weeks with week numbers; DD.MM.YYYY and 24-hour time; Europe/Sofia with clock changes; Bulgarian official holidays, Orthodox Easter and days in lieu, calculated offline; dated database rows (with or without time, ranges) and due tasks; new events, drag to another day |
 | Tables | Notion-style simple tables: add bars with drag, row / column handles with menus and drag-to-move, header row / column, column resize, framed current cell, Enter / Tab navigation |
 | Keyboard and mouse | Block selection (Esc, arrows, Enter, Delete), Ctrl+Shift+0…9 turn-into, layout-independent shortcuts (work on a Cyrillic layout), middle button / Ctrl+click to open in a new tab |
-| Databases | Inline, full-page (linked from the page) or a linked view of an existing database; rows are pages; properties: title, text, number (plain, percent, progress bar), select, multi-select, status, date (with end date), person, checkbox, URL, formula, relation (rows of another database, or of the same one) and rollup (show, count, sum, average, min, max, checked, percent checked of a property of the related rows); formulas with ready-made columns (number of days, working days, days left, calculation) and an editor with functions for dates, numbers, logic and text; table view (inline editing with Tab between cells, resize and reorder columns, drag rows, calculations) board view (group by status / select / person, drag cards), gallery view (cards with the page cover, three sizes), feed view (pages as posts with their text and comments) and form view (a builder with required questions, a preview and a link; every answer becomes a row); conditional colours per view (whole row or one cell); a database page uses the full width of the window (switchable); a colour per row and per database, used by the calendar; several views per database with filters, sorts, search and hidden properties; row pages with a property list; permissions, recycle bin and search as for pages |
+| Databases | Inline, full-page (linked from the page) or a linked view of an existing database; a full-page database can be turned into an inline one in its parent and back; rows are pages; properties: title, text, number (plain, percent, progress bar), select, multi-select, status, date (with end date), person, checkbox, URL, formula, relation (rows of another database, or of the same one) and rollup (show, count, sum, average, min, max, checked, percent checked of a property of the related rows); formulas with ready-made columns (number of days, working days, days left, calculation) and an editor with functions for dates, numbers, logic and text; table view (inline editing with Tab between cells, resize and reorder columns, drag rows, calculations) board view (group by status / select / person, drag cards), gallery view (cards with the page cover, three sizes), feed view (pages as posts with their text and comments) and form view (a builder with required questions, a preview and a link; every answer becomes a row); conditional colours per view (whole row or one cell); a database page uses the full width of the window (switchable); a colour per row and per database, used by the calendar; several views per database with filters, sorts, search and hidden properties; row pages with a property list; permissions, recycle bin and search as for pages |
 | Emoji | The complete Unicode set, bundled; search in English and Bulgarian; recently used; `:name` at the caret and `/emoji`; emoji the system fonts cannot draw are left out |
 | Many users | Several worker processes on one server (`KAMISPACE_WORKERS`); answers of any size in a fixed number of queries; gzip; writers queue instead of failing |
 | Search | SQLite FTS5 over titles, content and page hierarchy; prefix matching, ranked, highlighted snippets, permission filtered; Ctrl+K palette with keyboard navigation |
@@ -773,7 +796,7 @@ automated tests.
 | Databases | The side peek is not part of the address: reloading the browser closes it. A relation is one-way: the other database does not get a column pointing back (add a relation there as well if you need one), and a rollup cannot read another rollup, a formula or a relation. A formula reads the values of its own row only (not rollups); formulas and rollups are calculated in the browser, so they are not in exports and the calendar does not show formula dates. Skin tones of emoji cannot be chosen. There is no timeline view, and no calendar or map view per database (the Calendar shows the dated rows of all databases together). A form is answered by people with an account and at least view access to the database — there are no public forms; files cannot be attached to an answer. Conditional colours compare with fixed values, not with other properties. Property values are not part of version history and are not searched (row names and page text are). Deleting the database block from a page leaves the database as a sub-page; delete that page to remove it. Two people editing the same database see each other's changes after reloading |
 | Comments | Nobody is notified of a comment or a reply (nothing is emailed): the marks in the text, the counts and the panel show them. No mentions, reactions or attachments in comments. Deleting the commented text leaves the discussion in the panel, marked as no longer in the text. Comments are not searched and are not part of Markdown export |
 | Language | The interface is translated; error messages that come from the server, and the names given to things at creation (the "Status" property and its options, "Untitled" pages already saved), stay as they were created. Changing the language loads the page again |
-| Images | Width is kept as a percentage of the text column (10–100 %). Pictures cannot be cropped, and text does not wrap around them |
+| Images | Width is kept as a percentage of the text column (10–250 %; above 100 the picture is wider than the text, as far as the window has room). Pictures cannot be cropped, and text does not wrap around them. A picture has one open discussion at a time; other blocks (videos, files, embeds) cannot be commented on as a whole |
 | Links | Clicking a link opens it (as in Notion); to change its text, edit around it or use *Edit link* on the hover card. The hover card needs a pointer |
 | Touch devices | Reading and typing work and the layout adapts, but block handles and drag-and-drop need a pointer |
 | Offline | Unsaved edits are retried while the tab stays open; they are not persisted across a browser crash |

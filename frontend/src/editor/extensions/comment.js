@@ -2,6 +2,10 @@
 // discussion; the comments themselves are kept by the server (app/comments.js
 // draws them). A passage is highlighted while its discussion is open: which
 // ones are is told to the editor with setOpenComments.
+//
+// A block can be commented on as a whole too (a picture): it keeps the id of
+// its discussion in its `comment` attribute, and while the discussion is open
+// it gets a decoration that says so, with the number of comments.
 import { Mark, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -9,11 +13,19 @@ import { appContext } from './app-context.js';
 
 const key = new PluginKey('comments');
 
-function build(doc, open) {
+function build(doc, open, counts) {
   if (!open.size) return DecorationSet.empty;
   const decorations = [];
   doc.descendants((node, pos) => {
-    if (!node.isText) return;
+    if (!node.isText) {
+      const id = node.attrs.comment;
+      if (id && open.has(id)) {
+        decorations.push(
+          Decoration.node(pos, pos + node.nodeSize, { class: 'has-comments' }, { thread: id, count: counts.get(id) ?? 0 }),
+        );
+      }
+      return;
+    }
     const mark = node.marks.find((item) => item.type.name === 'comment');
     if (mark && open.has(mark.attrs.id)) {
       decorations.push(
@@ -48,11 +60,17 @@ export const Comment = Mark.create({
 
   addCommands() {
     return {
-      /** Which discussions are open: their passages are highlighted. */
+      /**
+       * Which discussions are open: their passages are highlighted, their
+       * blocks marked. `counts`: id of a discussion → number of comments.
+       */
       setOpenComments:
-        (keys) =>
+        (keys, counts = {}) =>
         ({ tr, dispatch }) => {
-          if (dispatch) dispatch(tr.setMeta(key, new Set(keys)).setMeta('addToHistory', false));
+          if (dispatch) {
+            const told = { open: new Set(keys), counts: new Map(Object.entries(counts)) };
+            dispatch(tr.setMeta(key, told).setMeta('addToHistory', false));
+          }
           return true;
         },
     };
@@ -72,11 +90,12 @@ export const Comment = Mark.create({
       new Plugin({
         key,
         state: {
-          init: () => ({ open: new Set(), decorations: DecorationSet.empty }),
+          init: () => ({ open: new Set(), counts: new Map(), decorations: DecorationSet.empty }),
           apply(tr, value, _old, state) {
-            const open = tr.getMeta(key) ?? value.open;
-            if (open === value.open && !tr.docChanged) return value;
-            return { open, decorations: build(state.doc, open) };
+            const told = tr.getMeta(key);
+            if (!told && !tr.docChanged) return value;
+            const { open, counts } = told ?? value;
+            return { open, counts, decorations: build(state.doc, open, counts) };
           },
         },
         props: {

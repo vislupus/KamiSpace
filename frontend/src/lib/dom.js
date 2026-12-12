@@ -49,12 +49,14 @@ export function replace(el, ...children) {
  * Nothing about the element itself changes — inside the editor a changed
  * class would make the editor draw the element anew, as another element.
  */
-export function flash(element, color, { duration = 1400, hold = 0 } = {}) {
+export function flash(element, color, { duration = 1400, hold = 0, ring = false } = {}) {
   if (!element?.isConnected || typeof element.animate !== 'function') return;
   const value = color.startsWith('--') ? getComputedStyle(element).getPropertyValue(color).trim() : color;
   if (!value) return;
-  const keyframes = [{ backgroundColor: value }];
-  if (hold) keyframes.push({ backgroundColor: value, offset: hold });
+  // A picture has no background to show: it gets a ring around it instead.
+  const lit = ring ? { boxShadow: `0 0 0 4px ${value}` } : { backgroundColor: value };
+  const keyframes = [lit];
+  if (hold) keyframes.push({ ...lit, offset: hold });
   element.animate(keyframes, { duration, easing: 'ease-out' });
 }
 

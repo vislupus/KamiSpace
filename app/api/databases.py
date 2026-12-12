@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.deps import Db, UserAccess
 from app.schemas import (
     DatabaseCreateIn,
+    DatabasePlacementIn,
     DatabaseUpdateIn,
     FormAnswerIn,
     RowCreateIn,
@@ -58,6 +59,16 @@ def update_database(
     # Rows only change when properties do (a deleted option, another type);
     # a view that was resized or sorted does not need them sent back.
     return databases.detail(db, access, page, with_rows=body.properties is not None)
+
+
+@router.put("/{page_id}/placement")
+def set_placement(
+    page_id: int, body: DatabasePlacementIn, access: UserAccess, db: Db
+) -> dict[str, Any]:
+    """Show the database in place in its parent page, or as a link to it."""
+    parent = databases.set_placement(db, access, page_id, inline=body.inline)
+    db.commit()
+    return {"parent_id": parent.id, "revision": parent.revision, "inline": body.inline}
 
 
 @router.post("/{page_id}/properties/{prop_id}/duplicate", status_code=201)

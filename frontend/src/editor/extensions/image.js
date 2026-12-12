@@ -2,13 +2,14 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
-import { clamp } from '../../lib/util.js';
 import { deleteBlock } from '../block-ops.js';
 import { t } from '../../lib/i18n.js';
+import { appContext } from './app-context.js';
+import { addWidthHandles, cleanWidth } from './block-width.js';
 
 const FILE_URL = /\/api\/files\/([0-9a-f]{32})/;
 const ALIGNMENTS = ['left', 'center', 'right'];
-const MIN_WIDTH = 10; // percent of the text column
+const COMMENT_KEY = /^[A-Za-z0-9_-]{4,24}$/;
 
 export function fileUrl(attachmentId) {
   return `/api/files/${attachmentId}`;
@@ -44,8 +45,9 @@ export function openLightbox(src, alt = '') {
  * remote trackers and access control always applies.
  *
  * Like in Notion the picture is centred, can be resized with the handles on
- * its sides, and shows a small toolbar on hover (caption, alignment, full
- * size, download, more).
+ * its sides — also wider than the text, see block-width.js — and shows a
+ * small toolbar on hover (comment, caption, alignment, full size, download,
+ * more). `comment` is the id of the discussion about the picture, if any.
  */
 export const ImageBlock = Node.create({
   name: 'image',
@@ -68,6 +70,7 @@ export const ImageBlock = Node.create({
       width: { default: null },
       align: { default: 'center' },
       caption: { default: null },
+      comment: { default: null },
     };
   },
 
@@ -78,11 +81,14 @@ export const ImageBlock = Node.create({
         getAttrs: (element) => ({
           attachmentId: element.getAttribute('data-attachment-id'),
           alt: element.querySelector('img')?.getAttribute('alt') || null,
-          width: Number(element.getAttribute('data-width')) || null,
+          width: cleanWidth(element.getAttribute('data-width')),
           align: ALIGNMENTS.includes(element.getAttribute('data-align'))
             ? element.getAttribute('data-align')
             : 'center',
           caption: element.querySelector('figcaption')?.textContent || null,
+          comment: COMMENT_KEY.test(element.getAttribute('data-comment') ?? '')
+            ? element.getAttribute('data-comment')
+            : null,
         }),
       },
       {
@@ -97,7 +103,7 @@ export const ImageBlock = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const { attachmentId, alt, width, align, caption } = node.attrs;
+    const { attachmentId, alt, width, align, caption, comment } = node.attrs;
     return [
       'figure',
       mergeAttributes(HTMLAttributes, {
@@ -105,6 +111,7 @@ export const ImageBlock = Node.create({
         'data-attachment-id': attachmentId,
         'data-width': width || null,
         'data-align': align || 'center',
+        'data-comment': comment || null,
       }),
       ['img', { src: fileUrl(attachmentId), alt: alt || '' }],
       ...(caption ? [['figcaption', {}, caption]] : []),
@@ -120,10 +127,11 @@ export const ImageBlock = Node.create({
 
   addNodeView() {
     const { upload } = this.options;
-    return ({ node, getPos, editor }) => {
+    return ({ node, getPos, editor, decorations }) => {
       let current = node;
       let captionOpen = false;
       const editable = editor.isEditable;
+      const context = appContext(editor);
 
       const image = h('img', {
         alt: current.attrs.alt || '',
@@ -199,6 +207,18 @@ export const ImageBlock = Node.create({
         return button;
       };
       const tools = h('div', { class: 'image-tools' });
+      if (editable && context.commentOnBlock && typeof getPos === 'function') {
+        tools.append(
+          tool(t('Comment'), 'comment', (_event, button) =>
+            context.commentOnBlock({
+              getPos,
+              // Under the button, so it is in view however large the picture is.
+              anchor: button,
+              label: current.attrs.caption || current.attrs.alt || '',
+            }),
+          ),
+        );
+      }
       if (editable) {
         tools.append(
           tool(t('Caption'), 'caption', () => {
@@ -284,46 +304,46 @@ export const ImageBlock = Node.create({
       }
       frame.append(tools);
 
-      // -- resizing -----------------------------------------------------------
-      const addHandle = (side) => {
-        const handle = h('div', {
-          class: `image-handle image-handle-${side}`,
-          title: t('Drag to resize'),
-          'aria-hidden': 'true',
-        });
-        handle.addEventListener('pointerdown', (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const available = dom.clientWidth || 1;
-          const startWidth = frame.getBoundingClientRect().width;
-          const startX = event.clientX;
-          // A centred picture grows on both sides at once.
-          const factor = (current.attrs.align || 'center') === 'center' ? 2 : 1;
-          const direction = side === 'right' ? 1 : -1;
-          let percent = current.attrs.width;
-          handle.setPointerCapture(event.pointerId);
-          dom.classList.add('is-resizing');
-          const onMove = (move) => {
-            const width = startWidth + (move.clientX - startX) * direction * factor;
-            percent = Math.round(clamp((width / available) * 100, MIN_WIDTH, 100));
-            frame.style.width = `${percent}%`;
-          };
-          const onUp = () => {
-            handle.removeEventListener('pointermove', onMove);
-            handle.removeEventListener('pointerup', onUp);
-            handle.removeEventListener('pointercancel', onUp);
-            dom.classList.remove('is-resizing');
-            if (percent && percent !== current.attrs.width) setAttributes({ width: percent });
-          };
-          handle.addEventListener('pointermove', onMove);
-          handle.addEventListener('pointerup', onUp);
-          handle.addEventListener('pointercancel', onUp);
-        });
-        frame.append(handle);
+      // -- discussion -----------------------------------------------------------
+      // A picture with an open discussion carries a small mark with the number
+      // of comments; which pictures have one is told by a decoration (see
+      // comment.js). Clicking the mark opens the discussion.
+      const countSlot = h('span', { class: 'image-comments-count' });
+      const mark = h(
+        'button',
+        { class: 'image-comments', type: 'button', hidden: true, title: t('Open the discussion') },
+        icon('comment', 14),
+        countSlot,
+      );
+      mark.addEventListener('mousedown', (event) => event.preventDefault());
+      frame.append(mark);
+      const showDiscussion = (outer) => {
+        const open = (outer ?? []).find((item) => item.spec?.thread)?.spec ?? null;
+        mark.hidden = !open;
+        if (open) {
+          mark.dataset.thread = open.thread;
+          countSlot.textContent = open.count ? String(open.count) : '';
+          mark.setAttribute('aria-label', t('Comments on this picture'));
+        } else {
+          delete mark.dataset.thread;
+        }
       };
+      showDiscussion(decorations);
+
+      // -- resizing -----------------------------------------------------------
       if (editable) {
-        addHandle('left');
-        addHandle('right');
+        addWidthHandles(frame, {
+          box: frame,
+          block: dom,
+          view: () => editor.view,
+          // A centred picture grows on both sides at once.
+          centered: () => (current.attrs.align || 'center') === 'center',
+          get: () => current.attrs.width,
+          preview: (percent) => {
+            frame.style.width = `${percent}%`;
+          },
+          commit: (percent) => setAttributes({ width: percent }),
+        });
       }
       image.addEventListener('dblclick', () =>
         openLightbox(fileUrl(current.attrs.attachmentId), current.attrs.alt || ''),
@@ -342,16 +362,17 @@ export const ImageBlock = Node.create({
 
       return {
         dom,
-        update(updated) {
+        update(updated, outer) {
           if (updated.type !== current.type) return false;
           current = updated;
           render();
+          showDiscussion(outer);
           return true;
         },
         // Toolbar, handles and the caption field are ours; the rest of the
         // picture behaves like any block (click selects it, it can be dragged).
         stopEvent: (event) =>
-          !!event.target.closest?.('.image-tools, .image-handle, .image-caption') &&
+          !!event.target.closest?.('.image-tools, .width-handle, .image-caption, .image-comments') &&
           event.type !== 'dragstart',
         ignoreMutation: () => true,
       };

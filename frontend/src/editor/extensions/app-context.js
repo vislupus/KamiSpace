@@ -28,6 +28,8 @@ const EMPTY = {
   adoptTitle: null,
   /** () => void — start a comment on the selected text (absent: no comments here) */
   startComment: null,
+  /** ({ getPos, anchor, label }) => void — comment on a block as a whole (absent: no comments here) */
+  commentOnBlock: null,
   /** id of the signed-in user */
   currentUserId: null,
   /** (taskKey, checked) => Promise — tick a task assigned to the current user */

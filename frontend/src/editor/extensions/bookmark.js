@@ -5,6 +5,7 @@ import { icon } from '../../lib/icons.js';
 import { askForUrl, insertBlockNode } from '../url-prompt.js';
 import { appContext } from './app-context.js';
 import { t } from '../../lib/i18n.js';
+import { sizable, widthAttribute } from './block-width.js';
 
 function hostOf(url) {
   try {
@@ -22,7 +23,12 @@ export const Bookmark = Node.create({
   draggable: true,
 
   addAttributes() {
-    return { url: { default: null }, title: { default: null }, description: { default: null } };
+    return {
+      url: { default: null },
+      title: { default: null },
+      description: { default: null },
+      width: widthAttribute,
+    };
   },
   parseHTML() {
     return [
@@ -52,13 +58,14 @@ export const Bookmark = Node.create({
   ...createAtomBlockMarkdownSpec({
     nodeName: 'bookmark',
     requiredAttributes: ['url'],
-    allowedAttributes: ['url', 'title', 'description'],
+    allowedAttributes: ['url', 'title', 'description', 'width'],
   }),
 
   addNodeView() {
-    return ({ node }) => {
+    return ({ node, getPos, editor }) => {
       let current = node;
       const dom = h('div', { class: 'bookmark', contentEditable: 'false' });
+      const size = sizable(dom, { node, editor, getPos });
       const render = () => {
         const { url, title, description } = current.attrs;
         dom.replaceChildren(
@@ -80,6 +87,7 @@ export const Bookmark = Node.create({
           ),
           h('span', { class: 'bookmark-icon' }, icon('bookmark', 20)),
         );
+        size.restore();
       };
       render();
       return {
@@ -88,9 +96,11 @@ export const Bookmark = Node.create({
           if (updated.type !== current.type) return false;
           current = updated;
           render();
+          size.apply(updated);
           return true;
         },
-        stopEvent: (event) => !!event.target.closest?.('a') && event.type !== 'dragstart',
+        stopEvent: (event) =>
+          (size.owns(event) || !!event.target.closest?.('a')) && event.type !== 'dragstart',
         ignoreMutation: () => true,
       };
     };
@@ -127,6 +137,7 @@ export async function insertBookmark(editor, url) {
     if (found !== null) {
       editor.view.dispatch(
         editor.state.tr.setNodeMarkup(found, undefined, {
+          ...editor.state.doc.nodeAt(found).attrs,
           url,
           title: preview.title,
           description: preview.description,

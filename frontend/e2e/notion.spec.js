@@ -234,7 +234,7 @@ test.describe('Pictures', () => {
 
     // Drag the right handle inwards: the picture gets narrower, around its centre.
     const before = await figure.locator('img').boundingBox();
-    const handle = await figure.locator('.image-handle-right').boundingBox();
+    const handle = await figure.locator('.width-handle-right').boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(handle.x - 60, handle.y + handle.height / 2, { steps: 5 });

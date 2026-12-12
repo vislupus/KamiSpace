@@ -135,7 +135,8 @@ def test_image_layout_attributes_are_limited_to_known_values():
     first, second, third = (node["attrs"] for node in cleaned["content"][:3])
     assert (first["width"], first["align"], first["caption"]) == (40, "left", "Figure 1")
     assert second["align"] == "center"
-    assert 10 <= second["width"] <= 100
+    # Wider than the text is allowed, up to a limit.
+    assert second["width"] == 250
     assert len(second["caption"]) == 500
     assert (third["width"], third["align"], third["caption"]) == (None, "center", None)
     # Captions are searchable text.
@@ -280,12 +281,20 @@ def test_rich_blocks_and_marks_survive_sanitising():
             text_node("red", {"type": "textColor", "attrs": {"color": "red"}}),
             text_node("marked", {"type": "highlight", "attrs": {"color": "yellow"}}),
         ),
-        {"type": "embed", "attrs": {"url": "https://example.com/video", "height": 420}},
+        {
+            "type": "embed",
+            "attrs": {"url": "https://example.com/video", "height": 420, "width": 160},
+        },
         {
             "type": "bookmark",
-            "attrs": {"url": "https://example.com", "title": "Example", "description": None},
+            "attrs": {
+                "url": "https://example.com",
+                "title": "Example",
+                "description": None,
+                "width": None,
+            },
         },
-        {"type": "video", "attrs": {"attachmentId": "ab" * 16, "name": "clip.mp4"}},
+        {"type": "video", "attrs": {"attachmentId": "ab" * 16, "name": "clip.mp4", "width": 60}},
         {"type": "audio", "attrs": {"attachmentId": "cd" * 16, "name": None}},
         {"type": "pageLink", "attrs": {"pageId": 12}},
         para(),
