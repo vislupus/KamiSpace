@@ -9,6 +9,12 @@
 // The element that says which attachment a picture is (figure with
 // data-attachment-id) is left as it was: pasted back into a page, the picture
 // is the same attachment again and nothing is uploaded twice.
+//
+// A copy has to be whole when the copy event ends — whoever pastes a second
+// later must not get half of the pictures. Making a picture ready takes time
+// (a large photograph has to be decoded and drawn smaller), so it is done
+// ahead: as soon as something is selected, its pictures are made ready in the
+// background and kept (`prepared`). At the copy they are only put in.
 
 const FILE_URL = /^(?:(https?:\/\/[^/]+))?\/api\/files\/([0-9a-f]{32})(?=$|[?#])/;
 /** The longest side a copied picture keeps: plenty for a document or a mail. */
@@ -17,6 +23,8 @@ export const MAX_SIDE = 1600;
 const TEXT_WIDTH = 600;
 /** How much picture one copy may hold, in characters (about 48 MB of files). */
 const MAX_TOTAL = 64 * 1024 * 1024;
+/** How much is kept ready for copying, in characters. */
+const PREPARED_MAX = 96 * 1024 * 1024;
 
 /** A piece of HTML as elements that load nothing and run nothing. */
 export function parseHtml(html) {
@@ -47,7 +55,7 @@ export function fetchPicture(url) {
 export const isReady = (image) => Boolean(image?.complete && image.naturalWidth > 0);
 
 /** Waits for a picture; null when it cannot be had. */
-export function whenReady(image, timeout = 20000) {
+export function whenReady(image, timeout = 60000) {
   if (image.complete) return Promise.resolve(image.naturalWidth > 0 ? image : null);
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), timeout);
@@ -60,15 +68,20 @@ export function whenReady(image, timeout = 20000) {
   });
 }
 
-function draw(image) {
+/** The size a picture is copied at. */
+function fitted(image) {
   const { naturalWidth, naturalHeight } = image;
   const scale = Math.min(1, MAX_SIDE / Math.max(naturalWidth, naturalHeight));
+  return { width: Math.max(1, Math.round(naturalWidth * scale)), height: Math.max(1, Math.round(naturalHeight * scale)) };
+}
+
+function draw(source, { width, height }) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(naturalHeight * scale));
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   context.imageSmoothingQuality = 'high';
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, width, height);
   return { canvas, context };
 }
 
@@ -97,13 +110,14 @@ function isPhotograph(context, width, height) {
 }
 
 /**
- * The picture as a data: address, with the size it had. Null when it cannot
- * be read (it did not load).
+ * The picture as a data: address, with the size it had — made right now,
+ * holding the page up while it is. Null when it cannot be read (it did not
+ * load).
  */
 export function encodePicture(image) {
   if (!isReady(image)) return null;
   try {
-    const { canvas, context } = draw(image);
+    const { canvas, context } = draw(image, fitted(image));
     const photograph = isPhotograph(context, canvas.width, canvas.height);
     const url = photograph ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png');
     if (!url.startsWith('data:image/')) return null;
@@ -113,11 +127,126 @@ export function encodePicture(image) {
   }
 }
 
+/**
+ * The same, without holding the page up: the browser decodes and shrinks the
+ * picture and writes the file on the side.
+ */
+async function encodeGently(image) {
+  if (!isReady(image)) return null;
+  try {
+    const size = fitted(image);
+    let source = image;
+    if (typeof createImageBitmap === 'function') {
+      try {
+        source = await createImageBitmap(image, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' });
+      } catch {
+        source = image;
+      }
+    }
+    const { canvas, context } = draw(source, size);
+    source.close?.();
+    const type = isPhotograph(context, size.width, size.height) ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
+    if (!blob) return null;
+    const url = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+    return url.startsWith('data:image/') ? { url, width: image.naturalWidth, height: image.naturalHeight } : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---- pictures made ready ahead ------------------------------------------------
+
+/** Ready pictures by attachment, the one used longest ago first. */
+const prepared = new Map();
+let preparedSize = 0;
+/** Being made ready: attachment → promise of the result. */
+const inflight = new Map();
+
+function remember(id, result) {
+  if (!result) return result;
+  const before = prepared.get(id);
+  if (before) {
+    preparedSize -= before.url.length;
+    prepared.delete(id);
+  }
+  prepared.set(id, result);
+  preparedSize += result.url.length;
+  for (const [key, value] of prepared) {
+    if (preparedSize <= PREPARED_MAX || key === id) break;
+    prepared.delete(key);
+    preparedSize -= value.url.length;
+  }
+  return result;
+}
+
+/** A picture that is ready to be copied, or null. */
+function readyPicture(id) {
+  const result = prepared.get(id);
+  // Used again: the last to be dropped.
+  if (result) remember(id, result);
+  return result ?? null;
+}
+
+/** Makes a picture ready (once, whoever asks); resolves to it, or to null. */
+export function preparePicture(id, image = null) {
+  const result = readyPicture(id);
+  if (result) return Promise.resolve(result);
+  let job = inflight.get(id);
+  if (!job) {
+    job = whenReady(image ?? fetchPicture(`/api/files/${id}`))
+      .then((loaded) => (loaded ? encodeGently(loaded) : null))
+      .then((made) => remember(id, made))
+      .finally(() => inflight.delete(id));
+    inflight.set(id, job);
+  }
+  return job;
+}
+
+let queue = [];
+let workers = 0;
+
+async function work() {
+  workers += 1;
+  try {
+    for (;;) {
+      const next = queue.shift();
+      if (!next) break;
+      await preparePicture(next.id, isReady(next.image) ? next.image : null);
+      // The page gets a moment to itself between two pictures.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  } finally {
+    workers -= 1;
+  }
+}
+
+/**
+ * Make these pictures ready in the background: [{ id, image? }], `image`
+ * being the picture as the page shows it (when it has loaded it). A new list
+ * replaces what was still waiting of the old one.
+ */
+export function warmPictures(pictures) {
+  const seen = new Set();
+  queue = pictures.filter(({ id }) => {
+    if (seen.has(id) || prepared.has(id) || inflight.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  // Two at a time: a large photograph takes a lot of memory while it is read.
+  while (workers < 2 && queue.length) work();
+}
+
 /** The picture as a PNG file, for programs that take pictures and no text. */
 export function pictureBlob(image) {
   return new Promise((resolve, reject) => {
     try {
-      draw(image).canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('No picture'))), 'image/png');
+      draw(image, fitted(image)).canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('No picture'))), 'image/png');
     } catch (error) {
       reject(error);
     }
@@ -145,21 +274,19 @@ function place(img, encoded) {
 
 /**
  * Work on the pictures of one copy. `now()` puts in every picture that is
- * ready, as long as `until` (a time of performance.now()) allows; `rest()`
- * waits for the others. Both say what is left.
+ * ready — made ready ahead, or on the screen and made ready on the spot, as
+ * long as `until` (a time of performance.now()) allows; `rest()` waits for
+ * the others. Both say what is left.
  */
 export function pictureCopy(html, { live = new Map() } = {}) {
   const holder = parseHtml(html);
   const pictures = picturesIn(holder);
-  const encoded = new Map();
   let waiting = [];
   let total = 0;
   let missed = 0;
 
-  const put = (picture, image) => {
-    if (!encoded.has(picture.id)) encoded.set(picture.id, total < MAX_TOTAL ? encodePicture(image) : null);
-    const result = encoded.get(picture.id);
-    if (!result) {
+  const put = (picture, result) => {
+    if (!result || total >= MAX_TOTAL) {
       missed += 1;
       return;
     }
@@ -177,30 +304,36 @@ export function pictureCopy(html, { live = new Map() } = {}) {
     now(until = Infinity) {
       waiting = [];
       for (const picture of pictures) {
-        const shown = live.get(picture.id);
-        const image = isReady(shown) ? shown : (picture.image ??= fetchPicture(picture.url));
-        picture.image = image;
-        if (encoded.has(picture.id) || (isReady(image) && performance.now() < until)) put(picture, image);
-        else waiting.push(picture);
+        let result = readyPicture(picture.id);
+        if (!result) {
+          const shown = live.get(picture.id);
+          picture.image ??= isReady(shown) ? shown : fetchPicture(picture.url);
+          if (!isReady(picture.image) || performance.now() >= until) {
+            waiting.push(picture);
+            continue;
+          }
+          result = remember(picture.id, encodePicture(picture.image));
+        }
+        put(picture, result);
       }
       return { html: holder.innerHTML, waiting: waiting.length, missed };
     },
     /** `stale()` true: somebody copied something else meanwhile; stop. */
     async rest(stale = () => false) {
-      for (const picture of waiting) {
-        if (stale()) throw new DOMException('Another copy came first', 'AbortError');
-        if (!encoded.has(picture.id)) {
-          const image = await whenReady(picture.image);
-          if (!image) encoded.set(picture.id, null);
-          put(picture, image);
-          // Between two pictures the page gets a moment to itself.
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        } else {
-          put(picture, picture.image);
-        }
-      }
+      const left = waiting;
       waiting = [];
+      const made = new Map();
+      let next = 0;
+      const worker = async () => {
+        while (next < left.length && !stale()) {
+          const picture = left[next];
+          next += 1;
+          made.set(picture, await preparePicture(picture.id, picture.image));
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
       if (stale()) throw new DOMException('Another copy came first', 'AbortError');
+      for (const picture of left) put(picture, made.get(picture) ?? null);
       return { html: holder.innerHTML, missed };
     },
   };
@@ -212,14 +345,16 @@ export function canWriteLater() {
 }
 
 /**
- * HTML with its pictures inside, for copying a whole page. Where the
- * clipboard cannot wait (plain HTTP) only the pictures that are ready go in.
+ * HTML with its pictures inside, for a copy that can wait until they are all
+ * there (a command, not Ctrl+C). `onWait(count)` is told when it has to wait.
  */
-export async function withPictures(html) {
-  const copy = pictureCopy(html);
-  if (!copy.count) return { html, missed: 0 };
-  const first = copy.now(canWriteLater() ? performance.now() + 100 : Infinity);
-  if (!first.waiting) return first;
-  if (!canWriteLater()) return { html: first.html, missed: first.missed + first.waiting };
-  return copy.rest();
+export async function withPictures(html, { live, onWait } = {}) {
+  const copy = pictureCopy(html, { live });
+  if (!copy.count) return { html, count: 0, missed: 0 };
+  // What is ready goes in at once; the rest is made ready on the side.
+  const first = copy.now(performance.now() + 50);
+  if (!first.waiting) return { html: first.html, count: copy.count, missed: first.missed };
+  onWait?.(first.waiting);
+  const rest = await copy.rest();
+  return { html: rest.html, count: copy.count, missed: rest.missed };
 }

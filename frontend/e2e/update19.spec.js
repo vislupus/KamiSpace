@@ -304,6 +304,65 @@ test.describe('Copying with pictures', () => {
   });
 });
 
+test.describe('A copy is whole the moment it is made', () => {
+  test('many large pictures are all in it at once', async ({ page }) => {
+    const photo = { kind: 'photo', width: 2400, height: 1600, type: 'image/jpeg', name: 'photo.jpg' };
+    const { ids } = await pageWith(page, 'Album', Array(8).fill(photo), (ids) => doc('Album', ...ids.map((id) => picture(id, { width: 20 })), 'The end'));
+    await picturesLoaded(page, 8);
+    // What the copy event itself leaves behind: nothing may follow later.
+    await page.evaluate(() => {
+      window.copies = [];
+      document.addEventListener('copy', (event) => window.copies.push(event.clipboardData.getData('text/html')));
+    });
+    await selectAll(page);
+    await page.keyboard.press('Control+c');
+    const [html] = await page.evaluate(() => window.copies);
+    const pictures = await picturesOf(page, html);
+    expect(pictures).toHaveLength(8);
+    expect(pictures.every((item) => item.src.startsWith('data:image/jpeg;base64,'))).toBe(true);
+    expect(pictures.map((item) => item.attachment)).toEqual(ids);
+    await expect(page.locator('.toast')).toHaveCount(0);
+    // Made ready once: copied again, they are simply put in.
+    const started = Date.now();
+    await page.keyboard.press('Control+c');
+    const again = (await page.evaluate(() => window.copies)).at(-1);
+    expect((again.match(/src="data:image\/jpeg/g) || []).length).toBe(8);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  test('"Copy selection" copies what is selected, from the toolbar and from the page menu', async ({ page }) => {
+    const { ids } = await pageWith(page, 'Parts', [{ kind: 'flat' }, { kind: '#e8a04a' }], (ids) =>
+      doc('Leave this', 'Take this', picture(ids[0]), 'And leave this', picture(ids[1])),
+    );
+    await picturesLoaded(page, 2);
+    await clickInto(editor(page).locator('p', { hasText: 'Take this' }));
+    await editor(page).locator('figure.image-block img').first().click({ modifiers: ['Shift'] });
+    await expect(editor(page).locator('.is-block-selected')).toHaveCount(2);
+
+    await page.locator('.bubble-toolbar').getByRole('button', { name: 'Copy selection' }).click();
+    await expect(page.locator('.toast').last()).toContainText('Selection copied, with 1 picture');
+    const fromToolbar = await clipboard(page);
+    expect(fromToolbar.html).toContain('Take this');
+    expect(fromToolbar.html).not.toContain('eave this');
+    expect((await picturesOf(page, fromToolbar.html)).map((item) => [item.src.slice(0, 22), item.attachment])).toEqual([['data:image/png;base64,', ids[0]]]);
+    expect(fromToolbar.text).toContain('Take this');
+    // Still selected.
+    await expect(editor(page).locator('.is-block-selected')).toHaveCount(2);
+
+    await page.evaluate(() => navigator.clipboard.writeText('something else'));
+    await page.getByRole('button', { name: 'Page menu' }).click();
+    await page.getByRole('menuitem', { name: 'Copy selection' }).click();
+    await expect.poll(async () => (await clipboard(page)).html).toContain('data:image/png;base64,');
+    expect((await clipboard(page)).html).not.toContain('eave this');
+
+    // Nothing selected: nothing to offer.
+    await clickInto(editor(page).locator('p', { hasText: 'And leave this' }));
+    await page.getByRole('button', { name: 'Page menu' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Copy page contents' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Copy selection' })).toHaveCount(0);
+  });
+});
+
 test.describe('A picture at the edge of what is selected', () => {
   const marked = (page) => editor(page).locator('.is-block-selected');
   /** The blocks of the page, in order: P:text or IMG. */
@@ -474,20 +533,61 @@ test.describe('Copying with pictures where the clipboard cannot wait (plain HTTP
     await expect(page.locator('.toast')).toHaveCount(0);
   });
 
-  test('a picture that is not loaded yet is said to be missing, and is there the next time', async ({ page }) => {
+  test('a picture that has not arrived yet is added a moment later, and the page says so', async ({ page }) => {
     const filler = Array.from({ length: 140 }, (_, index) => `Line ${index + 1} of a long text.`);
     await pageWith(page, 'Long plain', [{ kind: 'flat' }], (ids) => doc(...filler, picture(ids[0]), 'The end'));
     await watchCopies(page);
     await selectAll(page);
     await page.keyboard.press('Control+c');
-    await expect(page.locator('.toast')).toContainText('1 picture was not loaded yet');
+    // Copied at once, without the picture the browser had not fetched…
     expect((await page.evaluate(() => window.copies))[0]).toMatch(/src="\/api\/files\//);
-    // The copy made it load: a moment later it is in.
-    await expect
-      .poll(async () => {
-        await page.keyboard.press('Control+c');
-        return (await page.evaluate(() => window.copies)).at(-1);
-      })
-      .toContain('data:image/png;base64,');
+    // …and written again, whole, as soon as it is there.
+    await expect(page.locator('.toast').last()).toContainText('The copy is whole now: 1 picture');
+    const copies = await page.evaluate(() => window.copies);
+    expect(copies).toHaveLength(2);
+    expect(copies[1]).toContain('data:image/png;base64,');
+    expect(copies[1]).toContain('Line 140 of a long text.');
+    expect(copies[1]).not.toMatch(/src="[^"]*\/api\/files\//);
+    // The selection is where it was.
+    await expect(editor(page).locator('.is-block-selected').first()).toBeVisible();
+    // From now on it is ready: the next copy has it at once, and says nothing.
+    await expect(page.locator('.toast')).toHaveCount(0, { timeout: 8000 });
+    await page.keyboard.press('Control+c');
+    expect((await page.evaluate(() => window.copies)).at(-1)).toContain('data:image/png;base64,');
+    await expect(page.locator('.toast')).toHaveCount(0);
+  });
+
+  test('what is selected is made ready before it is copied', async ({ page }) => {
+    const filler = Array.from({ length: 140 }, (_, index) => `Line ${index + 1} of a long text.`);
+    const { ids } = await pageWith(page, 'Ahead', [{ kind: 'flat' }], (ids) => doc(...filler, picture(ids[0]), 'The end'));
+    await watchCopies(page);
+    // Far below the window: not fetched. Selecting the page fetches it.
+    expect(await editor(page).locator('figure.image-block img').evaluate((img) => img.naturalWidth)).toBe(0);
+    const fetched = page.waitForResponse((response) => response.url().endsWith(`/api/files/${ids[0]}`));
+    await selectAll(page);
+    await fetched;
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Control+c');
+    const copies = await page.evaluate(() => window.copies);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toContain('data:image/png;base64,');
+    expect(copies[0]).not.toMatch(/src="[^"]*\/api\/files\//);
+    await expect(page.locator('.toast')).toHaveCount(0);
+    // Nothing was scrolled for it.
+    expect(await page.locator('.view').evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
+  test('"Copy selection" waits for the pictures and copies once', async ({ page }) => {
+    const filler = Array.from({ length: 140 }, (_, index) => `Line ${index + 1} of a long text.`);
+    await pageWith(page, 'Command', [{ kind: 'flat' }], (ids) => doc(...filler, picture(ids[0]), 'The end'));
+    await watchCopies(page);
+    await selectAll(page);
+    await page.getByRole('button', { name: 'Page menu' }).click();
+    await page.getByRole('menuitem', { name: 'Copy selection' }).click();
+    await expect(page.locator('.toast').last()).toContainText('Selection copied, with 1 picture');
+    const copies = await page.evaluate(() => window.copies);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toContain('data:image/png;base64,');
+    expect(copies[0]).toContain('The end');
   });
 });

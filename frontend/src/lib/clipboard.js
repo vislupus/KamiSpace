@@ -53,9 +53,10 @@ function legacyCopy(text, html) {
 /** Copy plain text (and optionally an HTML version). Resolves to true on success. */
 export async function copyText(text, html = null) {
   claimClipboard();
-  if (window.isSecureContext && navigator.clipboard) {
+  const modern = window.isSecureContext && navigator.clipboard;
+  if (modern && (!html || window.ClipboardItem)) {
     try {
-      if (html && window.ClipboardItem) {
+      if (html) {
         await navigator.clipboard.write([
           new ClipboardItem({
             'text/plain': new Blob([text], { type: 'text/plain' }),
@@ -70,5 +71,15 @@ export async function copyText(text, html = null) {
       // Permission denied or document not focused: try the other way.
     }
   }
-  return legacyCopy(text, html);
+  if (legacyCopy(text, html)) return true;
+  // A browser without rich clipboard items: the text at least.
+  if (modern && html) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

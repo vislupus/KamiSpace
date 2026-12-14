@@ -306,16 +306,25 @@ The built bundle is committed so that installing KamiSpace needs only uv.
   other programs can show. Pictures are served only to a signed-in browser,
   so `/api/files/…` in copied HTML is useless to Word or a mail program. After
   ProseMirror has put its HTML on the clipboard (in the `copy` / `cut` event),
-  every picture of our own in it is replaced by a `data:` URI drawn from the
-  picture already on the screen (canvas, at most 1600 px; JPEG for
-  photographs, PNG otherwise) with `width` / `height` as shown on the page.
-  Pictures that are not loaded yet (lazy loading) cannot be drawn inside the
-  event; where the asynchronous clipboard exists (HTTPS or localhost) the
-  copy is completed with `navigator.clipboard.write` once they have loaded —
-  a later copy cancels it (`claimClipboard` in `lib/clipboard.js`) — and
-  otherwise a notice says how many are missing. A picture copied alone also
-  gets an `image/png` flavour. Nothing is sent anywhere: the pictures are read
-  from the page the reader already has.
+  every picture of our own in it is replaced by a `data:` URI (canvas, at
+  most 1600 px; JPEG for photographs, PNG otherwise) with `width` / `height`
+  as shown on the page. A copy must be whole when the event ends — whoever
+  pastes a second later gets what is there — and making a large photograph
+  ready costs about 0.1 s, so the work is done ahead: while a selection
+  stands, its pictures are fetched (if the page has not loaded them) and
+  encoded in the background (`warmPictures`: `createImageBitmap` + `toBlob`,
+  two at a time) into a cache of ready pictures (`prepared`, least recently
+  used dropped above 96 MB of text). At the copy, ready pictures are put in
+  and loaded-but-not-ready ones are encoded on the spot (up to 4 s). Only
+  pictures that have not arrived from the server follow afterwards: the
+  clipboard is written again when they have — with `navigator.clipboard.write`
+  where it exists (HTTPS, localhost), with `execCommand('copy')` otherwise
+  (allowed for a few seconds after the key press) — a later copy cancels it
+  (`claimClipboard` in `lib/clipboard.js`), and notices say to wait and when
+  the copy is whole. `copySelection(editor)` (toolbar, page menu) waits first
+  and writes once. A picture copied alone also gets an `image/png` flavour.
+  Nothing is sent anywhere: the pictures are read from what the reader's
+  browser has loaded.
 
 Node and mark names are shared with the server's allow-list
 (`app/services/document.py`); adding a block type means updating both.
