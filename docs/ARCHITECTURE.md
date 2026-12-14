@@ -251,6 +251,22 @@ The built bundle is committed so that installing KamiSpace needs only uv.
   closed slice of whole blocks on the clipboard; a paste of such a slice goes
   in as blocks of its own (never merged into the line at the caret); Delete
   and Backspace remove the blocks without leaving an empty one behind.
+  It is loaded on read-only pages too (marking and copying; nothing that
+  changes the document).
+- `block-range.js`: `BlockRange`, a selection that may begin or end *between*
+  blocks. ProseMirror's text selection can only end inside text, so a picture
+  at the edge of a selection was left out of it. `coverBlocks(doc, from, to)`
+  gives the selection for a run of whole blocks (a text selection when both
+  edges have text, a block range otherwise, a node selection for one atom);
+  `needsBlockRange` is the test used when the editor reads the browser's
+  selection (`createSelectionBetween`). The browser never ends a dragged
+  selection on a picture, so `block-selection.js` follows the pointer: the
+  block under it is tinted while the button is down and joins the selection
+  on release — the selection is not changed under a pressed button, because
+  the browser would then start dragging it. Shift+click on (or from) such a
+  block is handled the same way.
+- `extensions/select-page.js`: Ctrl+A on a read-only page selects the
+  document instead of the whole window.
 - `extensions/block-handle.js` positions one shared handle next to the
   innermost block under the pointer (no per-block DOM). Dragging computes the
   target gap from the pointer position — including "into this toggle" — and
@@ -283,7 +299,23 @@ The built bundle is committed so that installing KamiSpace needs only uv.
 - `markdown.js` exports and imports Markdown through Tiptap's Markdown
   support; KamiSpace-only blocks use `:::name {attributes}` blocks.
 - `extensions/paste-images.js` uploads pictures found in pasted HTML (Word's
-  `file://` pictures are recovered from the clipboard's RTF flavour).
+  `file://` pictures are recovered from the clipboard's RTF flavour). A
+  picture inside `figure[data-attachment-id]` is one of our own coming back:
+  it is kept as that attachment, whatever its `src`.
+- `lib/clipboard-pictures.js` and `extensions/copy-pictures.js`: copies that
+  other programs can show. Pictures are served only to a signed-in browser,
+  so `/api/files/…` in copied HTML is useless to Word or a mail program. After
+  ProseMirror has put its HTML on the clipboard (in the `copy` / `cut` event),
+  every picture of our own in it is replaced by a `data:` URI drawn from the
+  picture already on the screen (canvas, at most 1600 px; JPEG for
+  photographs, PNG otherwise) with `width` / `height` as shown on the page.
+  Pictures that are not loaded yet (lazy loading) cannot be drawn inside the
+  event; where the asynchronous clipboard exists (HTTPS or localhost) the
+  copy is completed with `navigator.clipboard.write` once they have loaded —
+  a later copy cancels it (`claimClipboard` in `lib/clipboard.js`) — and
+  otherwise a notice says how many are missing. A picture copied alone also
+  gets an `image/png` flavour. Nothing is sent anywhere: the pictures are read
+  from the page the reader already has.
 
 Node and mark names are shared with the server's allow-list
 (`app/services/document.py`); adding a block type means updating both.

@@ -5,7 +5,8 @@
 //   - pasting a web address offers to keep it as a link, or turn it into a
 //     bookmark or an embed
 import { Extension, getMarkRange } from '@tiptap/core';
-import { AllSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { isTextRange } from '../block-range.js';
 import { copyText } from '../../lib/clipboard.js';
 import { h } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
@@ -24,9 +25,7 @@ const HOVER_DELAY = 280;
 const LEAVE_DELAY = 180;
 const SUGGESTIONS = 6;
 
-function isTextual(selection) {
-  return selection instanceof TextSelection || selection instanceof AllSelection;
-}
+const isTextual = isTextRange;
 
 /** The page a link points at, when it is a link to a page of this workspace. */
 function linkedPageId(href) {

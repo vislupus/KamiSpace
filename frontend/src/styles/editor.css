@@ -1871,8 +1871,18 @@ button.task-chip:hover {
   background: var(--block-selection);
   pointer-events: none;
 }
+/* While a selection is dragged onto a picture (the browser ends it in the
+   text before): what joins the selection when the button is released. */
+.block-reach {
+  position: absolute;
+  z-index: 2;
+  border-radius: 3px;
+  background: var(--block-selection);
+  box-shadow: 0 0 0 1px var(--block-selection);
+  pointer-events: none;
+}
 /* Blocks with a frame of their own keep it; the tint goes around them. */
-.doc :is(.image-block, .code-block, .embed, .bookmark, .database-block, .video-block).is-block-selected {
+.doc :is(.code-block, .embed, .bookmark, .database-block, .video-block).is-block-selected {
   background-color: transparent;
 }
 

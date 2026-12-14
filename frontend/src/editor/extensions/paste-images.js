@@ -52,6 +52,18 @@ function extensionFor(type) {
   return { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[type];
 }
 
+/**
+ * What to do with a pasted picture. One copied from a page here says which
+ * attachment it is (its figure carries the id): that is what counts, whatever
+ * its address — the copy holds the picture itself as data:, for programs
+ * outside, and it must not be uploaded a second time.
+ */
+function kindOf(img) {
+  const figure = img.closest('figure[data-attachment-id]');
+  if (figure && /^[0-9a-f]{32}$/.test(figure.getAttribute('data-attachment-id'))) return 'keep';
+  return classify(img.getAttribute('src'));
+}
+
 function classify(src) {
   if (!src) return 'drop';
   if (/^\/api\/files\/[0-9a-f]{32}/.test(src)) return 'keep';
@@ -69,7 +81,7 @@ function classify(src) {
 export async function importPastedImages(html, rtf, { upload, importImage, remoteFetch }) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const images = [...doc.querySelectorAll('img')];
-  const fromFiles = images.filter((img) => classify(img.getAttribute('src')) === 'file');
+  const fromFiles = images.filter((img) => kindOf(img) === 'file');
   const rtfImages = fromFiles.length ? extractRtfImages(rtf) : [];
   // Word lists pictures in the same order in both flavours; only trust the
   // pairing when the counts agree.
@@ -79,7 +91,7 @@ export async function importPastedImages(html, rtf, { upload, importImage, remot
   await Promise.all(
     images.map(async (img, index) => {
       const src = img.getAttribute('src');
-      const kind = classify(src);
+      const kind = kindOf(img);
       if (kind === 'keep') return;
       let attachment = null;
       try {
@@ -158,9 +170,7 @@ export const PasteImages = Extension.create({
             }
             if (!html || !/<img\b/i.test(html)) return false;
             const probe = new DOMParser().parseFromString(html, 'text/html');
-            const foreign = [...probe.querySelectorAll('img')].filter(
-              (img) => classify(img.getAttribute('src')) !== 'keep',
-            );
+            const foreign = [...probe.querySelectorAll('img')].filter((img) => kindOf(img) !== 'keep');
             if (!foreign.length) return false;
 
             event.preventDefault();

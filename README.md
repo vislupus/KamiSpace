@@ -295,7 +295,26 @@ of them. Delete, Ctrl+D, Alt+Shift+↑ / ↓ and Ctrl+Shift+0 … 6 act on all
 marked blocks too. Cut and copy take them as whole blocks; pasted, they come
 in as blocks of their own — in place of an empty line or of marked blocks,
 before the line when the caret is at its start, otherwise after the block the
-caret is in — never run into the text of a line.
+caret is in — never run into the text of a line. A picture (or an embed, a
+file) at the start or the end of what is selected belongs to it: drag onto
+the picture, Shift+click it, or reach it with Shift+↓ / Shift+↑ — it is marked
+with the rest. On a page that cannot be edited (locked, or shared for
+reading) dragging marks blocks the same way, and Ctrl+A selects the page's
+content instead of the whole window.
+
+**Copying to other programs** — whatever is copied or cut (a selection, marked
+blocks, *Copy page contents*) takes its pictures along: they are put into the
+copy itself, so Word, Outlook, a mail page or another document shows them.
+(An address of a picture here would be useless to those programs — the
+pictures are only served to people who are signed in.) A picture travels at
+up to 1600 px on its longer side — photographs as JPEG, screenshots and
+drawings as PNG — and at the width it has on the page. Pasted back into KamiSpace, the pictures are the same attachments as
+before: nothing is uploaded twice. Pictures far down a long page that the
+browser has not loaded yet are fetched for the copy, and a picture copied on
+its own is also offered as a plain picture (for programs that take no
+formatted text); both need the page to be open over HTTPS (or on
+`localhost`). Over plain HTTP a notice says how many pictures are missing and
+the next copy has them.
 
 **Selecting text** shows a small toolbar: block type, bold, italic, underline,
 strikethrough, inline code, text and background colour, link, inline equation.
@@ -755,7 +774,8 @@ automated tests.
 | Text formatting | Bold, italic, underline, strikethrough, inline code, links, 9 text colours and 9 background colours (both themes) |
 | Editor input | Markdown block and inline shortcuts, slash menu (keyboard driven, filtered, no network), `@` / `[[` page picker, undo/redo across conversions, paste of rich and plain text, paste from Word with pictures |
 | Block handling | `+` button, drag handle with drop indicator and block menu (turn into, duplicate, move, delete) for every block at any depth — inside toggles, columns, callouts, quotes and for single list items; keyboard move/duplicate; floating selection toolbar; the page scrolls while a block is dragged near its top or bottom |
-| Several blocks | Marked blocks are dragged, cut, copied, pasted, deleted, duplicated, moved by keyboard and turned into another kind together, always as whole blocks |
+| Several blocks | Marked blocks are dragged, cut, copied, pasted, deleted, duplicated, moved by keyboard and turned into another kind together, always as whole blocks; a picture at the edge of a selection is part of it |
+| Copy with pictures | Copies and cuts carry their pictures inside the HTML (re-encoded, at most 1600 px), so they arrive in other programs; pasted back they stay the same attachments |
 | Links | Hover card (address, copy, edit, remove), click to open, Ctrl+K editor with page suggestions, "Paste as" URL / bookmark / embed |
 | Files | Drag-and-drop and paste upload with placeholders, images with resize handles, alignment, caption and full-size view (lazy loaded), video and audio players with seeking, PDF preview, download cards; pictures, videos, embeds, bookmarks and PDF previews can be made wider than the text column; type allow-list with content sniffing, size limit, generated storage names, access-controlled downloads |
 | Pages | Unlimited nesting, sub-pages linked in their parent, icon, cover image with repositioning, appearance (font, text size, full width), a map of the headings at the edge of the page, a copy-link button in the top bar, lock, create / rename / move (dialog and sidebar drag-and-drop) / duplicate / delete, recycle bin, favourites, recents, breadcrumbs (pointing at a page in the path lists the pages beside it, to go sideways), library of all pages |
@@ -788,6 +808,7 @@ automated tests.
 | Calendar | Holidays follow the Labour Code as in force since 2017 (earlier years are shown without days in lieu); extra days off declared by the government for a single year, and school holidays, are not included. Times are clock times in Europe/Sofia — the zone is fixed, not a setting. An event that runs past midnight is drawn as a bar in the all-day row, not in the time grid. Recurring events and reminders do not exist |
 | Paste from Notion | Notion puts its blocks on the clipboard as HTML made from Markdown; that is what is read. Headings, text with formatting and links, bulleted and numbered lists, to-dos (with their state), toggles and toggle headings, callouts, quotes, code, dividers and tables become the same blocks here. Columns arrive one under the other, and databases, colours and comments do not come along. Pictures are fetched by the server from the address Notion gives (it has to be reachable without signing in, and `KAMISPACE_ALLOW_REMOTE_FETCH` on); the ones that cannot be fetched are left out with a notice. Checked against HTML of the shape Notion produces, not against every Notion version — if a block arrives wrong, `copy(JSON.stringify(kamispaceLastPaste))` in the browser console right after pasting copies exactly what the clipboard held |
 | Paste Markdown | Recognised by what only Markdown has: a heading, a to-do, a table or a code fence — or two lighter signs (list items, quotes, `**bold**`, links). So a pasted shell script whose lines start with `# ` is read as headings: paste such text into a code block. When the clipboard also holds real formatting (a web page, Word, Notion), that is used instead. Pictures given by address become links |
+| Copy to Word, Outlook and others | The pictures are inside the copied HTML as `data:` pictures. This was checked in the browser (what the clipboard holds, and pasting it into a page that is not signed in), not in Word or Outlook themselves — Microsoft describes pictures of this kind as what Office uses for HTML copy and paste, but versions and programs differ; if a program shows the text without pictures, copy a picture on its own (over HTTPS it is then also on the clipboard as a plain picture). An animated GIF arrives as a still picture and pictures are at most 1600 px on the longer side. Only pictures are put into the copy: videos, files and embeds stay links and players that need a sign-in. A selection that starts outside the text of the page (in the side bar, say) is copied by the browser itself, without pictures. Over plain HTTP (no HTTPS, not `localhost`) pictures that are not loaded yet cannot be added afterwards: a notice says so, and copying again includes them |
 | Paste from Word | Pictures are recovered from the clipboard's RTF data, which is how Word provides them; tested with clipboard data in Word's format, not with every Word version. Pictures that cannot be recovered are left out with a notice |
 | Embeds | Many sites refuse to be shown inside another page; for those the frame stays empty and the link below it opens the site. Only `https` pages can be embedded |
 | Web bookmarks | Title and description are fetched by the server, which therefore needs outbound internet access (and no proxy in between). Without it the card shows the address |
