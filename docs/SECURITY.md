@@ -140,6 +140,13 @@ without an author. The deletion is recorded in the activity log.
   for everything except images, PDFs, video and audio, and adds a sandboxing CSP.
 - Size is limited while streaming (default 100 MB); partial files are removed.
 
+Copying text with pictures puts the pictures themselves (as `data:` pictures)
+into the reader's clipboard. They are drawn from what the reader's browser
+has loaded from the page (or loads through the same access-checked endpoint,
+as it would on scrolling to them); no address that works without a sign-in is
+created. What leaves KamiSpace this way is what the reader could see and
+save anyway.
+
 ## Other
 
 - Security headers on every response: CSP, `X-Content-Type-Options`,

@@ -1,6 +1,7 @@
 // A single page: top bar, cover, icon, title and the block editor.
 import { api } from '../lib/api.js';
 import { copyText } from '../lib/clipboard.js';
+import { withPictures } from '../lib/clipboard-pictures.js';
 import { h, kbd, replace } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { openMenu } from '../lib/menu.js';
@@ -221,7 +222,9 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
 
   async function copyContents() {
     const markdown = editorModule.documentToMarkdown(editor, page.title);
-    const html = `<h1>${page.title.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</h1>${editor.getHTML()}`;
+    const plain = `<h1>${page.title.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</h1>${editor.getHTML()}`;
+    // The pictures go along inside the HTML (Word and mail cannot fetch them).
+    const { html } = await withPictures(plain);
     if (await copyText(markdown, html)) toast(t('Page contents copied'), { type: 'success', duration: 2000 });
     else toast(t('Could not copy to the clipboard'), { type: 'error' });
   }

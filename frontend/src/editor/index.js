@@ -13,6 +13,8 @@ import { Attachment } from './extensions/attachment.js';
 import { BlockHandle } from './extensions/block-handle.js';
 import { BlockSelection } from './extensions/block-selection.js';
 import { BlockWidth } from './extensions/block-width.js';
+import { CopyPictures } from './extensions/copy-pictures.js';
+import { SelectPage } from './extensions/select-page.js';
 import { BlockKeys } from './extensions/block-keys.js';
 import { Bookmark } from './extensions/bookmark.js';
 import { BubbleToolbar } from './extensions/bubble-toolbar.js';
@@ -134,7 +136,6 @@ export function createEditor({
         TableControls,
         BlockKeys.configure({ onExitTop }),
         NotionKeys,
-        BlockSelection,
         MarkdownPaste,
         PasteImages.configure({ upload }),
         Uploads.configure({ upload, limits }),
@@ -143,7 +144,7 @@ export function createEditor({
 
   const editor = new Editor({
     element,
-    extensions: [...schemaExtensions(context, editable ? upload : null), LinkEditor, BlockWidth, ...interactive],
+    extensions: [...schemaExtensions(context, editable ? upload : null), LinkEditor, BlockWidth, CopyPictures, BlockSelection, SelectPage, ...interactive],
     content,
     editable,
     injectCSS: false,

@@ -10,6 +10,7 @@
 import { Fragment } from '@tiptap/pm/model';
 import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
 import { canJoin, canSplit } from '@tiptap/pm/transform';
+import { coverBlocks } from './block-range.js';
 
 export const ITEM_TYPES = new Set(['listItem', 'taskItem']);
 export const LIST_TYPES = new Set(['bulletList', 'orderedList', 'taskList']);
@@ -354,15 +355,8 @@ export function deleteBlocks(editor, blocks) {
 
 /** Select whole blocks between two boundaries, as a block selection does. */
 function selectBlocksBetween(tr, from, to) {
-  const start = Selection.findFrom(tr.doc.resolve(from), 1, true);
-  const end = Selection.findFrom(tr.doc.resolve(to), -1, true);
-  if (start && end && start.from >= from && end.to <= to && start.from < end.to) {
-    tr.setSelection(TextSelection.create(tr.doc, start.from, end.to));
-  } else if (start && start.from >= from && start.to <= to) {
-    tr.setSelection(start);
-  } else {
-    tr.setSelection(Selection.near(tr.doc.resolve(Math.min(from + 1, tr.doc.content.size)), 1));
-  }
+  const cover = coverBlocks(tr.doc, from, to);
+  tr.setSelection(cover ?? Selection.near(tr.doc.resolve(Math.min(from + 1, tr.doc.content.size)), 1));
 }
 
 /** Loose list items (copied on their own) in a list of their kind. */
