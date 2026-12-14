@@ -38,7 +38,7 @@ import { splitTitlePaste } from '../editor/markdown-paste.js';
 import { navigate, pagePath } from './router.js';
 import { DocSaver } from './saver.js';
 import { mountToc } from './toc.js';
-import { t } from '../lib/i18n.js';
+import { plural, t } from '../lib/i18n.js';
 import { isModalOpen } from '../lib/modal.js';
 import { modKey } from '../lib/dom.js';
 import {
@@ -224,8 +224,16 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
     const markdown = editorModule.documentToMarkdown(editor, page.title);
     const plain = `<h1>${page.title.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</h1>${editor.getHTML()}`;
     // The pictures go along inside the HTML (Word and mail cannot fetch them).
-    const { html } = await withPictures(plain);
+    let notice = null;
+    const { html, count } = await withPictures(plain, {
+      onWait: (waiting) => {
+        notice = toast(plural(waiting, 'Preparing {count} picture…', 'Preparing {count} pictures…'), { duration: 120000 });
+      },
+    });
+    notice?.dismiss();
     if (await copyText(markdown, html)) toast(t('Page contents copied'), { type: 'success', duration: 2000 });
+    // After a long wait the browser may refuse; the pictures are kept ready.
+    else if (count && notice) toast(t('The pictures are ready now. Copy again to take them all.'), { duration: 8000 });
     else toast(t('Could not copy to the clipboard'), { type: 'error' });
   }
 
@@ -263,6 +271,10 @@ export async function mountPageView({ container, topbar, pageId, shell, mountSig
       items: [
         { label: t('Copy link'), icon: 'link', hint: kbd('Mod+Alt+L'), onSelect: () => copyPageLink(page.id) },
         { label: t('Copy page contents'), icon: 'clipboard-copy', onSelect: copyContents },
+        // Only what is selected in the text, with its pictures.
+        editor && !isDatabase && !editor.state.selection.empty
+          ? { label: t('Copy selection'), icon: 'copy', hint: kbd('Mod+C'), onSelect: () => editorModule.copySelection(editor) }
+          : null,
         { label: t('Duplicate'), icon: 'copy', onSelect: () => duplicatePage(page.id) },
         editable
           ? { label: t('Move to…'), icon: 'move', hint: kbd('Mod+Shift+P'), onSelect: () => shell.openMove(page.id) }

@@ -2,6 +2,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { isTextRange } from '../block-range.js';
+import { copySelection } from './copy-pictures.js';
 import { h, kbd } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { openMenu } from '../../lib/menu.js';
@@ -110,6 +111,20 @@ class BubbleToolbarView {
       startComment();
     });
 
+    // What is selected, with its pictures, for another program (the keys do
+    // the same; the button waits for pictures that are still on their way).
+    this.copyButton = h(
+      'button',
+      {
+        class: 'bubble-button bubble-copy',
+        type: 'button',
+        title: `${t('Copy selection')} (${kbd('Mod+C')})`,
+        'aria-label': t('Copy selection'),
+      },
+      icon('copy', 15),
+    );
+    this.copyButton.addEventListener('click', () => copySelection(editor));
+
     this.el = h(
       'div',
       { class: 'popover bubble-toolbar', role: 'toolbar', 'aria-label': t('Formatting') },
@@ -120,8 +135,9 @@ class BubbleToolbarView {
       h('span', { class: 'bubble-separator' }),
       this.linkButton,
       this.equationButton,
-      this.commentButton ? h('span', { class: 'bubble-separator' }) : null,
+      h('span', { class: 'bubble-separator' }),
       this.commentButton,
+      this.copyButton,
     );
     this.el.hidden = true;
     // Keep the text selection when pressing toolbar buttons.

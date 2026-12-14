@@ -13,7 +13,7 @@ import { Attachment } from './extensions/attachment.js';
 import { BlockHandle } from './extensions/block-handle.js';
 import { BlockSelection } from './extensions/block-selection.js';
 import { BlockWidth } from './extensions/block-width.js';
-import { CopyPictures } from './extensions/copy-pictures.js';
+import { CopyPictures, copySelection } from './extensions/copy-pictures.js';
 import { SelectPage } from './extensions/select-page.js';
 import { BlockKeys } from './extensions/block-keys.js';
 import { Bookmark } from './extensions/bookmark.js';
@@ -44,7 +44,7 @@ import { documentToMarkdown, markdownFileName, markdownToDocument } from './mark
 import { isSafeUrl } from './urls.js';
 import { t } from '../lib/i18n.js';
 
-export { documentToMarkdown, markdownFileName };
+export { copySelection, documentToMarkdown, markdownFileName };
 
 function placeholderFor({ node, editor }) {
   if (node.type.name === 'heading') return t('Heading {level}', { level: node.attrs.level });
